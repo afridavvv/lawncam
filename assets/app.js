@@ -188,16 +188,25 @@
     var ref = orderRef();
     var text = orderText(ref, f);
     var subject = "LAWNCAM order " + ref + " - " + (f.company || f.name) + " (" + f.country + ")";
+    // count the order in the analytics service if one is configured (see config.js)
+    var track = function () {
+      try {
+        if (window.umami) window.umami.track("order", { country: f.country });
+        if (window.gtag) window.gtag("event", "order", { country: f.country });
+      } catch (e) {}
+    };
     var done = function () {
       msg.textContent = t("success").replace("{ref}", ref);
       msg.classList.add("ok");
       cart = []; saveCart(); renderCart(); renderFish(); form.reset();
+      track();
     };
 
     if (!CFG.web3formsKey) {
       location.href = "mailto:" + CFG.email + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(text);
       msg.textContent = t("mail_fallback");
       msg.classList.add("ok");
+      track();
       return;
     }
 

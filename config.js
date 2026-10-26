@@ -12,5 +12,13 @@ window.LAWNCAM_CONFIG = {
   whatsapp: "",
 
   phone: "",
-  address: "Salima, Malawi"
+  address: "Salima, Malawi",
+
+  // Visitor statistics (optional). Fill in one of these and tools/build.js adds the
+  // tracking script to every language page. Leave all empty for no tracking.
+  analytics: {
+    umamiWebsiteId: "",     // Umami Cloud: Settings > Websites > Edit > Website ID
+    ga4MeasurementId: "",   // Google Analytics 4 measurement ID, e.g. "G-XXXXXXXXXX"
+    cloudflareToken: ""     // Cloudflare Web Analytics: the token from its JS snippet
+  }
 };

@@ -53,6 +53,20 @@ function seoHead(code, t) {
   ].join("\n");
 }
 
+// Tracking script for the analytics service configured in config.js (nothing when all empty).
+function analyticsHead() {
+  const a = CFG.analytics || {};
+  const out = [];
+  if (a.umamiWebsiteId) out.push(`  <script defer src="${esc(a.umamiHost || "https://cloud.umami.is")}/script.js" data-website-id="${esc(a.umamiWebsiteId)}"></script>`);
+  if (a.ga4MeasurementId) {
+    const id = esc(a.ga4MeasurementId);
+    out.push(`  <script async src="https://www.googletagmanager.com/gtag/js?id=${id}"></script>`);
+    out.push(`  <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag("js",new Date());gtag("config","${id}");</script>`);
+  }
+  if (a.cloudflareToken) out.push(`  <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "${esc(a.cloudflareToken)}"}'></script>`);
+  return out.join("\n");
+}
+
 const fishCards = (t) => SPECIES.map((s) => ctx.window.fishCardHTML(s, t, false)).join("\n");
 const marquee = () => { const h = SPECIES.map((s) => `<span><i>${esc(s.name)}</i></span>`).join(""); return h + h; };
 
@@ -61,7 +75,7 @@ function render(code) {
   const info = LANGS.find((l) => l.code === code);
   let html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   html = html.replace('<html lang="en" dir="ltr">', `<html lang="${code}" dir="${info.rtl ? "rtl" : "ltr"}">`);
-  html = html.replace("  <!--SEO-->", seoHead(code, t));
+  html = html.replace("  <!--SEO-->", [seoHead(code, t), analyticsHead()].filter(Boolean).join("\n"));
   // fill text of every data-i18n element (they contain plain text only)
   html = html.replace(/(<(\w+)[^>]*\sdata-i18n="(\w+)"[^>]*>)[^<]*(<\/\2>)/g, (m, open, tag, key, close) => open + esc(t[key] || "") + close);
   // fill translated attributes
@@ -81,7 +95,9 @@ function render(code) {
 }
 
 fs.mkdirSync(OUT, { recursive: true });
-for (const f of ["config.js", "credits.html"]) fs.copyFileSync(path.join(ROOT, f), path.join(OUT, f));
+fs.copyFileSync(path.join(ROOT, "config.js"), path.join(OUT, "config.js"));
+const credits = fs.readFileSync(path.join(ROOT, "credits.html"), "utf8");
+fs.writeFileSync(path.join(OUT, "credits.html"), analyticsHead() ? credits.replace("</head>", analyticsHead() + "\n</head>") : credits);
 fs.cpSync(path.join(ROOT, "assets"), path.join(OUT, "assets"), { recursive: true });
 LANGS.forEach((l) => render(l.code));
 
