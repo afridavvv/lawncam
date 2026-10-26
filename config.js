@@ -19,6 +19,6 @@ window.LAWNCAM_CONFIG = {
   analytics: {
     umamiWebsiteId: "",     // Umami Cloud: Settings > Websites > Edit > Website ID
     ga4MeasurementId: "",   // Google Analytics 4 measurement ID, e.g. "G-XXXXXXXXXX"
-    cloudflareToken: ""     // Cloudflare Web Analytics: the token from its JS snippet
+    cloudflareToken: "b0200c2c84b4430b99a49f92467d0c69"  // Cloudflare Web Analytics (public token from its JS snippet)
   }
 };

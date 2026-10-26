@@ -63,7 +63,7 @@ function analyticsHead() {
     out.push(`  <script async src="https://www.googletagmanager.com/gtag/js?id=${id}"></script>`);
     out.push(`  <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag("js",new Date());gtag("config","${id}");</script>`);
   }
-  if (a.cloudflareToken) out.push(`  <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "${esc(a.cloudflareToken)}"}'></script>`);
+  if (a.cloudflareToken) out.push(`  <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "${esc(a.cloudflareToken)}"}'></script>`);
   return out.join("\n");
 }
 
