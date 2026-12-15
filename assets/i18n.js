@@ -52,6 +52,11 @@ window.LAWNCAM_I18N = {
     contact_title: "Contact", contact_sub: "Questions about species, sizes or shipping? We are happy to help.",
     c_email: "Email", c_phone: "Phone", c_whatsapp: "WhatsApp", c_address: "Address",
     footer_rights: "All rights reserved.", footer_credits: "Photo credits",
+    after_hint: "To make sure it reaches us, you can also send us a copy:", fail_hint: "Your order list is still saved here. You can send it to us directly:",
+    after_wa: "Send a copy by WhatsApp", after_mail: "Send a copy by email", after_copy: "Copy the order text", copied: "Copied",
+    wa_text: "Hello LAWNCAM, please send me your current stock list and prices.", wa_float: "WhatsApp us", catalog_cta: "Ask for our stock list and prices",
+    quick_title: "Get our current stock list and prices", quick_sub: "Leave your email and country and we will send our current stock list with prices and minimum order quantity. No order needed.",
+    quick_send: "Send me the stock list", quick_wa: "Ask on WhatsApp", quick_ok: "Thank you! We will send our stock list to your email within 2 business days.", quick_err: "Sorry, this could not be sent. Please email us directly.",
     eb_about: "Who we are", eb_fish: "Catalogue", eb_export: "Process", eb_order: "Order request", eb_contact: "Get in touch", footer_tag: "Lake Malawi cichlids, hand-collected and air-shipped worldwide.", footer_nav: "Explore", footer_langs: "Languages", origin: "Wild-collected in Lake Malawi"
   },
 
@@ -96,6 +101,11 @@ window.LAWNCAM_I18N = {
     contact_title: "联系我们", contact_sub: "关于品种、规格或运输有任何问题，欢迎咨询。",
     c_email: "邮箱", c_phone: "电话", c_whatsapp: "WhatsApp", c_address: "地址",
     footer_rights: "版权所有。", footer_credits: "图片来源",
+    after_hint: "为确保我们收到，您也可以再发一份给我们：", fail_hint: "您的订单清单仍保存在这里，可以直接发给我们：",
+    after_wa: "通过 WhatsApp 发送一份", after_mail: "通过邮件发送一份", after_copy: "复制订单内容", copied: "已复制",
+    wa_text: "您好 LAWNCAM，请发给我最新的鱼单和价格。", wa_float: "WhatsApp 联系", catalog_cta: "索取鱼单和价格",
+    quick_title: "索取最新鱼单和价格", quick_sub: "留下邮箱和国家，我们会把最新鱼单、价格和起订量发给您，无需先下单。",
+    quick_send: "把鱼单发给我", quick_wa: "在 WhatsApp 上咨询", quick_ok: "谢谢！我们将在 2 个工作日内把鱼单发到您的邮箱。", quick_err: "抱歉，发送失败。请直接给我们发邮件。",
     eb_about: "关于我们", eb_fish: "品种目录", eb_export: "出口流程", eb_order: "订单询价", eb_contact: "联系方式", footer_tag: "马拉维湖慈鲷，手工采集，空运全球。", footer_nav: "浏览", footer_langs: "语言", origin: "采自马拉维湖"
   },
 
@@ -140,6 +150,11 @@ window.LAWNCAM_I18N = {
     contact_title: "Contact", contact_sub: "Des questions sur les espèces, les tailles ou l'expédition ? Nous sommes là pour vous aider.",
     c_email: "E-mail", c_phone: "Téléphone", c_whatsapp: "WhatsApp", c_address: "Adresse",
     footer_rights: "Tous droits réservés.", footer_credits: "Crédits photos",
+    after_hint: "Pour être sûr qu'elle nous parvienne, vous pouvez aussi nous en envoyer une copie :", fail_hint: "Votre liste de commande est toujours enregistrée ici. Vous pouvez nous l'envoyer directement :",
+    after_wa: "Envoyer une copie par WhatsApp", after_mail: "Envoyer une copie par e-mail", after_copy: "Copier le texte de la commande", copied: "Copié",
+    wa_text: "Bonjour LAWNCAM, merci de m'envoyer votre liste de stock actuelle avec les prix.", wa_float: "WhatsApp", catalog_cta: "Demander la liste de stock et les prix",
+    quick_title: "Recevez notre liste de stock et nos prix", quick_sub: "Laissez votre e-mail et votre pays : nous vous envoyons notre liste de stock actuelle avec les prix et la quantité minimale. Sans engagement.",
+    quick_send: "Envoyez-moi la liste de stock", quick_wa: "Demander sur WhatsApp", quick_ok: "Merci ! Nous vous enverrons notre liste de stock par e-mail sous 2 jours ouvrés.", quick_err: "Désolé, l'envoi a échoué. Écrivez-nous directement par e-mail.",
     eb_about: "Qui sommes-nous", eb_fish: "Catalogue", eb_export: "Processus", eb_order: "Demande de commande", eb_contact: "Nous contacter", footer_tag: "Cichlidés du lac Malawi, collectés à la main et expédiés par avion dans le monde entier.", footer_nav: "Explorer", footer_langs: "Langues", origin: "Collecté dans le lac Malawi"
   },
 
@@ -184,6 +199,11 @@ window.LAWNCAM_I18N = {
     contact_title: "Contato", contact_sub: "Dúvidas sobre espécies, tamanhos ou envio? Teremos prazer em ajudar.",
     c_email: "E-mail", c_phone: "Telefone", c_whatsapp: "WhatsApp", c_address: "Endereço",
     footer_rights: "Todos os direitos reservados.", footer_credits: "Créditos das fotos",
+    after_hint: "Para garantir que chegue até nós, você também pode nos enviar uma cópia:", fail_hint: "Sua lista de pedido continua salva aqui. Você pode enviá-la diretamente para nós:",
+    after_wa: "Enviar uma cópia pelo WhatsApp", after_mail: "Enviar uma cópia por e-mail", after_copy: "Copiar o texto do pedido", copied: "Copiado",
+    wa_text: "Olá LAWNCAM, por favor me enviem a lista de estoque atual com os preços.", wa_float: "WhatsApp", catalog_cta: "Pedir a lista de estoque e os preços",
+    quick_title: "Receba nossa lista de estoque e preços", quick_sub: "Deixe seu e-mail e país e enviaremos nossa lista de estoque atual com preços e quantidade mínima. Sem compromisso.",
+    quick_send: "Enviem-me a lista de estoque", quick_wa: "Perguntar pelo WhatsApp", quick_ok: "Obrigado! Enviaremos nossa lista de estoque para o seu e-mail em até 2 dias úteis.", quick_err: "Desculpe, não foi possível enviar. Envie-nos um e-mail diretamente.",
     eb_about: "Quem somos", eb_fish: "Catálogo", eb_export: "Processo", eb_order: "Pedido", eb_contact: "Fale conosco", footer_tag: "Ciclídeos do Lago Malawi, coletados à mão e enviados por via aérea para todo o mundo.", footer_nav: "Explorar", footer_langs: "Idiomas", origin: "Coletado no Lago Malawi"
   },
 
@@ -228,6 +248,11 @@ window.LAWNCAM_I18N = {
     contact_title: "Contacto", contact_sub: "¿Preguntas sobre especies, tallas o envíos? Con gusto le ayudamos.",
     c_email: "Correo", c_phone: "Teléfono", c_whatsapp: "WhatsApp", c_address: "Dirección",
     footer_rights: "Todos los derechos reservados.", footer_credits: "Créditos de fotos",
+    after_hint: "Para asegurarse de que nos llegue, también puede enviarnos una copia:", fail_hint: "Su lista de pedido sigue guardada aquí. Puede enviárnosla directamente:",
+    after_wa: "Enviar una copia por WhatsApp", after_mail: "Enviar una copia por correo", after_copy: "Copiar el texto del pedido", copied: "Copiado",
+    wa_text: "Hola LAWNCAM, por favor envíenme su lista de stock actual con precios.", wa_float: "WhatsApp", catalog_cta: "Pedir la lista de stock y precios",
+    quick_title: "Reciba nuestra lista de stock y precios", quick_sub: "Deje su correo y su país y le enviaremos nuestra lista de stock actual con precios y cantidad mínima. Sin compromiso.",
+    quick_send: "Envíenme la lista de stock", quick_wa: "Preguntar por WhatsApp", quick_ok: "¡Gracias! Le enviaremos nuestra lista de stock por correo en 2 días hábiles.", quick_err: "Lo sentimos, no se pudo enviar. Escríbanos directamente por correo.",
     eb_about: "Quiénes somos", eb_fish: "Catálogo", eb_export: "Proceso", eb_order: "Solicitud de pedido", eb_contact: "Contáctenos", footer_tag: "Cíclidos del lago Malaui, recolectados a mano y enviados por avión a todo el mundo.", footer_nav: "Explorar", footer_langs: "Idiomas", origin: "Recolectado en el lago Malaui"
   },
 
@@ -272,6 +297,11 @@ window.LAWNCAM_I18N = {
     contact_title: "Kontakt", contact_sub: "Fragen zu Arten, Größen oder Versand? Wir helfen gern.",
     c_email: "E-Mail", c_phone: "Telefon", c_whatsapp: "WhatsApp", c_address: "Adresse",
     footer_rights: "Alle Rechte vorbehalten.", footer_credits: "Bildnachweise",
+    after_hint: "Damit sie sicher bei uns ankommt, können Sie uns zusätzlich eine Kopie senden:", fail_hint: "Ihre Bestellliste ist hier weiterhin gespeichert. Sie können sie uns direkt senden:",
+    after_wa: "Kopie per WhatsApp senden", after_mail: "Kopie per E-Mail senden", after_copy: "Bestelltext kopieren", copied: "Kopiert",
+    wa_text: "Hallo LAWNCAM, bitte senden Sie mir Ihre aktuelle Stockliste mit Preisen.", wa_float: "WhatsApp", catalog_cta: "Stockliste und Preise anfragen",
+    quick_title: "Aktuelle Stockliste und Preise erhalten", quick_sub: "Hinterlassen Sie E-Mail und Land, und wir senden Ihnen unsere aktuelle Stockliste mit Preisen und Mindestbestellmenge. Unverbindlich.",
+    quick_send: "Stockliste zusenden", quick_wa: "Per WhatsApp anfragen", quick_ok: "Vielen Dank! Wir senden Ihnen unsere Stockliste innerhalb von 2 Werktagen per E-Mail.", quick_err: "Das Senden hat leider nicht funktioniert. Bitte schreiben Sie uns direkt per E-Mail.",
     eb_about: "Wer wir sind", eb_fish: "Katalog", eb_export: "Ablauf", eb_order: "Bestellanfrage", eb_contact: "Kontakt", footer_tag: "Malawisee-Buntbarsche, von Hand gefangen und weltweit per Luftfracht versandt.", footer_nav: "Entdecken", footer_langs: "Sprachen", origin: "Gefangen im Malawisee"
   },
 
@@ -316,6 +346,11 @@ window.LAWNCAM_I18N = {
     contact_title: "Контакты", contact_sub: "Вопросы о видах, размерах или доставке? Будем рады помочь.",
     c_email: "Эл. почта", c_phone: "Телефон", c_whatsapp: "WhatsApp", c_address: "Адрес",
     footer_rights: "Все права защищены.", footer_credits: "Авторы фотографий",
+    after_hint: "Чтобы заявка точно дошла до нас, вы можете также отправить нам копию:", fail_hint: "Ваш список заказа сохранён здесь. Вы можете отправить его нам напрямую:",
+    after_wa: "Отправить копию в WhatsApp", after_mail: "Отправить копию по эл. почте", after_copy: "Скопировать текст заказа", copied: "Скопировано",
+    wa_text: "Здравствуйте, LAWNCAM! Пришлите, пожалуйста, актуальный сток-лист с ценами.", wa_float: "WhatsApp", catalog_cta: "Запросить сток-лист и цены",
+    quick_title: "Получите наш сток-лист и цены", quick_sub: "Оставьте эл. почту и страну, и мы пришлём актуальный сток-лист с ценами и минимальным заказом. Без обязательств.",
+    quick_send: "Пришлите мне сток-лист", quick_wa: "Спросить в WhatsApp", quick_ok: "Спасибо! Мы отправим сток-лист на вашу почту в течение 2 рабочих дней.", quick_err: "К сожалению, отправить не удалось. Напишите нам напрямую по эл. почте.",
     eb_about: "О нас", eb_fish: "Каталог", eb_export: "Процесс", eb_order: "Заявка", eb_contact: "Связаться", footer_tag: "Цихлиды озера Малави: ручной отлов и авиадоставка по всему миру.", footer_nav: "Разделы", footer_langs: "Языки", origin: "Выловлено в озере Малави"
   },
 
@@ -360,6 +395,11 @@ window.LAWNCAM_I18N = {
     contact_title: "اتصل بنا", contact_sub: "لديك أسئلة حول الأنواع أو الأحجام أو الشحن؟ يسعدنا مساعدتك.",
     c_email: "البريد الإلكتروني", c_phone: "الهاتف", c_whatsapp: "واتساب", c_address: "العنوان",
     footer_rights: "جميع الحقوق محفوظة.", footer_credits: "مصادر الصور",
+    after_hint: "للتأكد من وصول طلبك إلينا، يمكنك أيضًا إرسال نسخة:", fail_hint: "قائمة طلبك ما زالت محفوظة هنا. يمكنك إرسالها إلينا مباشرة:",
+    after_wa: "إرسال نسخة عبر واتساب", after_mail: "إرسال نسخة بالبريد الإلكتروني", after_copy: "نسخ نص الطلب", copied: "تم النسخ",
+    wa_text: "مرحبًا LAWNCAM، يرجى إرسال قائمة المخزون الحالية مع الأسعار.", wa_float: "واتساب", catalog_cta: "اطلب قائمة المخزون والأسعار",
+    quick_title: "احصل على قائمة المخزون والأسعار", quick_sub: "اترك بريدك الإلكتروني وبلدك وسنرسل إليك قائمة المخزون الحالية مع الأسعار والحد الأدنى للطلب. دون أي التزام.",
+    quick_send: "أرسلوا لي قائمة المخزون", quick_wa: "اسأل عبر واتساب", quick_ok: "شكرًا لك! سنرسل قائمة المخزون إلى بريدك الإلكتروني خلال يومي عمل.", quick_err: "عذرًا، تعذّر الإرسال. يرجى مراسلتنا مباشرة عبر البريد الإلكتروني.",
     eb_about: "من نحن", eb_fish: "الكتالوج", eb_export: "المراحل", eb_order: "طلب عرض سعر", eb_contact: "تواصل معنا", footer_tag: "أسماك السيكليد من بحيرة ملاوي، تُجمع يدويًا وتُشحن جوًا إلى جميع أنحاء العالم.", footer_nav: "تصفح", footer_langs: "اللغات", origin: "من بحيرة ملاوي"
   }
 };

@@ -129,6 +129,7 @@
           </div>
         </div>
         <div class="grid" id="fish-grid"></div>
+        <p class="grid-cta"><a href="#quick" class="btn btn-dark" data-i18n="catalog_cta">Ask for our stock list and prices</a></p>
       </div>
     </section>
 
@@ -192,6 +193,14 @@
               <input type="checkbox" name="botcheck" class="hp" tabindex="-1" autocomplete="off">
             </div>
             <p class="form-msg" id="form-msg" role="status"></p>
+            <div class="after" id="order-after" hidden>
+              <p id="after-hint"></p>
+              <div class="after-actions">
+                <a class="btn btn-wa btn-small" id="after-wa" target="_blank" rel="noopener" hidden><svg class="ico" aria-hidden="true"><use href="#i-chat"></use></svg><span data-i18n="after_wa">Send a copy by WhatsApp</span></a>
+                <a class="btn btn-dark btn-small" id="after-mail"><svg class="ico" aria-hidden="true"><use href="#i-mail"></use></svg><span data-i18n="after_mail">Send a copy by email</span></a>
+                <button type="button" class="btn btn-line btn-small" id="after-copy" data-i18n="after_copy">Copy the order text</button>
+              </div>
+            </div>
             <button type="submit" class="btn btn-primary btn-block" id="submit-btn" data-i18n="submit">Send order request</button>
           </div>
         </form>
@@ -207,6 +216,23 @@
             <p class="sub" data-i18n="contact_sub"></p>
           </div>
         </div>
+        <form class="quick card" id="quick" novalidate>
+          <div class="quick-copy">
+            <h3 data-i18n="quick_title">Get our current stock list and prices</h3>
+            <p data-i18n="quick_sub"></p>
+          </div>
+          <div class="quick-fields">
+            <label><span><span data-i18n="f_email"></span> *</span><input name="email" type="email" required autocomplete="email"></label>
+            <label><span><span data-i18n="f_country"></span> *</span><input name="country" required autocomplete="country-name"></label>
+            <label><span data-i18n="f_phone"></span><input name="phone" type="tel" autocomplete="tel"></label>
+            <input type="checkbox" name="botcheck" class="hp" tabindex="-1" autocomplete="off">
+          </div>
+          <p class="form-msg" id="quick-msg" role="status"></p>
+          <div class="quick-actions">
+            <button type="submit" class="btn btn-primary" id="quick-btn" data-i18n="quick_send">Send me the stock list</button>
+            <a class="btn btn-wa" id="quick-wa" target="_blank" rel="noopener" hidden><svg class="ico" aria-hidden="true"><use href="#i-chat"></use></svg><span data-i18n="quick_wa">Ask on WhatsApp</span></a>
+          </div>
+        </form>
         <div class="contact" id="contact-list"></div>
       </div>
     </section>
@@ -228,6 +254,8 @@
       <div class="f-col">
         <h4 data-i18n="eb_contact">Get in touch</h4>
         <a id="footer-email" dir="ltr" href="#contact"></a>
+        <a id="footer-whatsapp" dir="ltr" target="_blank" rel="noopener" hidden></a>
+        <a id="footer-phone" dir="ltr" hidden></a>
         <span id="footer-address"></span>
       </div>
       <nav class="f-col f-langs">
@@ -247,6 +275,8 @@
       <a href="/credits.html" data-i18n="footer_credits">Photo credits</a>
     </div>
   </footer>
+
+  <a class="wa-float" id="wa-float" target="_blank" rel="noopener" hidden><svg class="ico" aria-hidden="true"><use href="#i-chat"></use></svg><span data-i18n="wa_float">WhatsApp us</span></a>
 
   <script src="/config.js"></script>
   <script src="/assets/i18n.js"></script>

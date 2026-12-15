@@ -5,6 +5,11 @@
   var SPECIES = window.LAWNCAM_SPECIES;
   var lang = "en";
   var cart = [];
+  // WhatsApp number from config.js, digits only. Empty means every WhatsApp button stays hidden.
+  var WA = String(CFG.whatsapp || "").replace(/\D/g, "");
+
+  function waLink(text) { return "https://wa.me/" + WA + (text ? "?text=" + encodeURIComponent(text) : ""); }
+  function mailLink(subject, body) { return "mailto:" + CFG.email + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body); }
 
   function t(key) {
     return (I18N[lang] && I18N[lang][key]) || I18N.en[key] || key;
@@ -46,6 +51,7 @@
     renderFish();
     renderCart();
     renderSpeciesSelect();
+    renderContact();
   }
 
   // ---------- catalogue ----------
@@ -174,11 +180,68 @@
     return lines.join("\n");
   }
 
+  // Sends one message to the site inbox through Web3Forms. Resolves on success, rejects on any failure.
+  function sendForm(subject, ref, replyto, text) {
+    return fetch("https://api.web3forms.com/submit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({
+        access_key: CFG.web3formsKey,
+        subject: subject,
+        from_name: "LAWNCAM website",
+        replyto: replyto,
+        order_ref: ref,
+        message: text
+      })
+    }).then(function (r) { return r.json(); }).then(function (res) {
+      if (!res.success) throw new Error(res.message);
+    });
+  }
+
+  function track(name, data) {
+    try {
+      if (window.umami) window.umami.track(name, data);
+      if (window.gtag) window.gtag("event", name, data);
+    } catch (e) {}
+  }
+
+  function copyText(text, btn) {
+    var shown = function () {
+      btn.textContent = t("copied");
+      setTimeout(function () { btn.textContent = t("after_copy"); }, 1800);
+    };
+    var old = function () {
+      var ta = el("textarea", { readonly: "" });
+      ta.value = text;
+      ta.style.cssText = "position:fixed;top:0;opacity:0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { if (document.execCommand("copy")) shown(); } catch (e) {}
+      document.body.removeChild(ta);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(shown, old);
+    else old();
+  }
+
+  // After a submit (sent or failed) the buyer can pass the same order to us on a second channel,
+  // so one message lost in a spam folder does not lose the order.
+  function showAfter(sent, subject, text) {
+    $("#after-hint").textContent = t(sent ? "after_hint" : "fail_hint");
+    var wa = $("#after-wa");
+    wa.hidden = !WA;
+    if (WA) wa.href = waLink(text);
+    $("#after-mail").href = mailLink(subject, text);
+    $("#after-copy").textContent = t("after_copy");
+    $("#after-copy").onclick = function () { copyText(text, this); };
+    $("#order-after").hidden = false;
+  }
+
   $("#order-form").addEventListener("submit", function (e) {
     e.preventDefault();
     var form = e.target;
     var msg = $("#form-msg");
     msg.className = "form-msg";
+    $("#order-after").hidden = true;
     if (!cart.length) { msg.textContent = t("need_items"); msg.classList.add("err"); return; }
     if (!form.checkValidity()) { form.reportValidity(); return; }
     if (form.botcheck.checked) return;
@@ -188,51 +251,76 @@
     var ref = orderRef();
     var text = orderText(ref, f);
     var subject = "LAWNCAM order " + ref + " - " + (f.company || f.name) + " (" + f.country + ")";
-    // count the order in the analytics service if one is configured (see config.js)
-    var track = function () {
-      try {
-        if (window.umami) window.umami.track("order", { country: f.country });
-        if (window.gtag) window.gtag("event", "order", { country: f.country });
-      } catch (e) {}
-    };
     var done = function () {
       msg.textContent = t("success").replace("{ref}", ref);
       msg.classList.add("ok");
+      showAfter(true, subject, text);
       cart = []; saveCart(); renderCart(); renderFish(); form.reset();
-      track();
+      // count the order in the analytics service if one is configured (see config.js)
+      track("order", { country: f.country });
     };
 
     if (!CFG.web3formsKey) {
-      location.href = "mailto:" + CFG.email + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(text);
+      location.href = mailLink(subject, text);
       msg.textContent = t("mail_fallback");
       msg.classList.add("ok");
-      track();
+      track("order", { country: f.country });
       return;
     }
 
     var btn = $("#submit-btn");
     btn.disabled = true;
     btn.textContent = t("sending");
-    fetch("https://api.web3forms.com/submit", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({
-        access_key: CFG.web3formsKey,
-        subject: subject,
-        from_name: "LAWNCAM website",
-        replyto: f.email,
-        order_ref: ref,
-        message: text
-      })
-    }).then(function (r) { return r.json(); }).then(function (res) {
-      if (!res.success) throw new Error(res.message);
-      done();
-    }).catch(function () {
+    sendForm(subject, ref, f.email, text).then(done, function () {
+      // the order list stays in the cart; offer WhatsApp / email so the order is not lost
       msg.textContent = t("error");
       msg.classList.add("err");
+      showAfter(false, subject, text);
     }).then(function () {
       btn.disabled = false;
       btn.textContent = t("submit");
+    });
+  });
+
+  // ---------- stock list request ----------
+  // A short form for buyers who want prices first: email + country, sent the same way as an order.
+  $("#quick").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var form = e.target;
+    var msg = $("#quick-msg");
+    msg.className = "form-msg";
+    msg.textContent = "";
+    if (!form.checkValidity()) { form.reportValidity(); return; }
+    if (form.botcheck.checked) return;
+
+    var f = { email: form.email.value.trim(), country: form.country.value.trim(), phone: form.phone.value.trim() };
+    var ref = orderRef().replace("LC-", "LQ-");
+    var subject = "LAWNCAM stock list request " + ref + " (" + f.country + ")";
+    var text = [
+      "Stock list and price request " + ref,
+      "",
+      "Email: " + f.email,
+      "Phone/WhatsApp: " + (f.phone || "-"),
+      "Country: " + f.country,
+      "Website language: " + lang
+    ].join("\n");
+
+    if (!CFG.web3formsKey) { location.href = mailLink(subject, text); return; }
+
+    var btn = $("#quick-btn");
+    btn.disabled = true;
+    btn.textContent = t("sending");
+    sendForm(subject, ref, f.email, text).then(function () {
+      msg.textContent = t("quick_ok");
+      msg.classList.add("ok");
+      form.reset();
+      track("stock_list", { country: f.country });
+    }, function () {
+      msg.textContent = t("quick_err");
+      msg.classList.add("err");
+    }).then(function () {
+      btn.disabled = false;
+      btn.textContent = t("quick_send");
     });
   });
 
@@ -251,11 +339,24 @@
     };
     add("c_email", "i-mail", CFG.email, "mailto:" + CFG.email);
     add("c_phone", "i-phone", CFG.phone, "tel:" + (CFG.phone || "").replace(/\s/g, ""));
-    add("c_whatsapp", "i-chat", CFG.whatsapp && "+" + CFG.whatsapp, "https://wa.me/" + CFG.whatsapp);
+    add("c_whatsapp", "i-chat", WA && "+" + WA, waLink(t("wa_text")));
     add("c_address", "i-pin", CFG.address);
     var fe = $("#footer-email");
     if (CFG.email) { fe.textContent = CFG.email; fe.href = "mailto:" + CFG.email; }
     $("#footer-address").textContent = CFG.address || "";
+
+    // WhatsApp and phone links appear only when config.js has the numbers
+    ["#wa-float", "#quick-wa"].forEach(function (sel) {
+      var n = $(sel);
+      n.hidden = !WA;
+      if (WA) n.href = waLink(t("wa_text"));
+    });
+    var fw = $("#footer-whatsapp");
+    fw.hidden = !WA;
+    if (WA) { fw.textContent = "WhatsApp +" + WA; fw.href = waLink(t("wa_text")); }
+    var fp = $("#footer-phone");
+    fp.hidden = !CFG.phone;
+    if (CFG.phone) { fp.textContent = CFG.phone; fp.href = "tel:" + CFG.phone.replace(/\s/g, ""); }
   }
 
   // ---------- look and feel ----------
@@ -308,6 +409,5 @@
   };
   document.querySelectorAll(".nav a").forEach(function (a) { a.addEventListener("click", function () { document.body.classList.remove("menu-open"); }); });
 
-  renderContact();
   applyLang(pickLang());
 })();

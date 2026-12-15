@@ -39,6 +39,14 @@ function seoHead(code, t) {
     knowsAbout: ["Lake Malawi cichlids", "African cichlids", "Ornamental fish export", "Mbuna", "Aulonocara peacock cichlids"],
   };
   if (CFG.email && !/example\.com$/.test(CFG.email)) org.email = CFG.email;
+  // phone / WhatsApp from config.js, when set, so search engines can show a number
+  const wa = String(CFG.whatsapp || "").replace(/\D/g, "");
+  const tel = CFG.phone ? CFG.phone.replace(/[^\d+]/g, "") : wa ? "+" + wa : "";
+  if (tel) {
+    org.telephone = tel;
+    org.contactPoint = { "@type": "ContactPoint", contactType: "sales", telephone: tel };
+    if (org.email) org.contactPoint.email = org.email;
+  }
   return [
     `  <link rel="canonical" href="${urlFor(code)}">`,
     ...alts,
