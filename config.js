@@ -11,10 +11,10 @@ window.LAWNCAM_CONFIG = {
   // WhatsApp number in international format, digits only, e.g. "265991234567".
   // When set, the site shows a WhatsApp button on every page, in Contact, in the footer,
   // next to the stock list request and after an order is sent. Empty = no WhatsApp anywhere.
-  whatsapp: "",
+  whatsapp: "265884165683",
 
   // Phone number as it should be shown, e.g. "+265 99 123 4567". Empty = not shown.
-  phone: "",
+  phone: "+265 884 16 56 83",
   address: "Salima, Malawi",
 
   // Visitor statistics (optional). Fill in one of these and tools/build.js adds the
