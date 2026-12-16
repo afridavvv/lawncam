@@ -4,23 +4,60 @@ Static website for LAWNCAM, a Lake Malawi ornamental fish exporter. English by d
 
 ## Files
 
-- `index.html`: the whole site (about, fish catalogue, export process, order form, contact)
+- `index.html`: shared page template, navigation and enquiry forms
 - `credits.html`: photo credits
 - `config.js`: **edit this** for the order email key (Web3Forms), contact email, WhatsApp, phone, address
 - `assets/i18n.js`: all text in 8 languages
 - `assets/species.js`: fish catalogue and photo file names (Wikimedia Commons)
+- `assets/pages.js` defines the stock list, shipping guide, three species profiles and catalogue aliases.
+- `assets/quote-store.js` synchronizes list items between tabs on the same origin. Customer details, selected grades and filters use separate tab storage.
+- `tools/check_pages.py` checks the built HTML, local assets and sitemap offline.
+- `tools/check_quote_store.cjs` tests concurrent changes and submission acknowledgement with synthetic data.
 - `tools/fetch_photos.py`: downloads the photos plus author and licence into `assets/photos/`
-- `tools/build.js`: builds one pre-rendered page per language (`/`, `/zh/`, `/fr/` ...) with hreflang tags, plus `sitemap.xml` and `robots.txt`, for Google indexing
+- `tools/build.js`: builds each route in eight languages (`/`, `/zh/`, `/fr/` ...) with hreflang tags, plus `sitemap.xml` and `robots.txt`, for Google indexing
 - `.github/workflows/deploy.yml`: on every push to `main`, downloads the photos and publishes to GitHub Pages
 
 ## Orders
 
 The order form emails each order through [Web3Forms](https://web3forms.com). Put the access key for the receiving inbox in `config.js`. Without a key the form opens the buyer's mail app with the order filled in, addressed to `email` in `config.js`.
 
+### Request versions and delivery
+
+- The order review and original retry use a saved set of items and contact details. A revised list gets its own confirmation. Success removes only rows with the submitted revision.
+- `assets/enquiry.js` coordinates equal requests in tabs of one browser profile and origin. Where supported it uses Web Locks and a digest of the request. Only the short-lived digest, status, language, reference and expiry are shared by that module. There is a 30-second wait limit, a 60-second success window, and a 30-minute failed-request marker. Expired entries are removed on a subsequent load or submission. Without browser storage, copying the list is the fallback. Server-side receipt reconciliation is still needed across browsers and devices.
+- A failed request in another open tab can reconcile its matching reference during the success window. Editing the active list does not change the original request. The receipt restored after a reload is limited to a reference, count and timestamp in the current tab for 30 minutes. Starting another submission or clearing local data discards it. It does not confirm inbox delivery.
+- The freight message is reviewed separately. Check the selection, destination and optional mixed-box request before continuing. Contact fields and private notes are excluded.
+- The original sales inbox, contact configuration and deployment triggers are unchanged. The local workflow now runs both Node checks and the page checker before upload. Include all new modules, images and checks when assembling a release.
+
 ## Preview locally
 
 ```
-python3 tools/fetch_photos.py   # optional
+node tools/check_quote_store.cjs
+node tools/check_enquiries.cjs
 node tools/build.js _site
-cd _site && python3 -m http.server 8000
+python3 tools/check_pages.py _site
+cd _site && python3 -m http.server 8000 --bind 127.0.0.1
 ```
+
+
+Start with an empty output directory. The builder rejects obsolete page paths. The checker compares all 48 localized pages against the sitemap and checks the image variants, font files and internal links.
+
+A standard build uses the configured external services. The separate single-file preview disables form delivery, messaging links and analytics.
+
+## Catalogue maintenance
+
+The homepage features three profiles. Search covers all 12 species and the stock list shows the complete catalogue. Before publication, confirm how sizes are measured, any tolerances and the two-business-day response estimate. The preview assigns 5 cm to medium and 8 cm to large. Keep the translated labels in `assets/i18n.js` and the outgoing English labels in `assets/app.js` aligned.
+
+The directory paths are stable IDs. Search accepts the common and scientific names as well as aliases. Demasoni uses the [current name in Eschmeyer’s Catalog of Fishes](https://researcharchive.calacademy.org/research/ichthyology/catalog/fishcatget.asp?spid=62069) and remains searchable by the older genus. See also the [Electric Blue Haplochromis profile](https://cichlidae.com/article.php?id=260) and [Yellow Regal Peacock trade names](https://www.seriouslyfish.com/species/aulonocara-baenschi).
+
+The catalogue illustrates species. Confirm source, grades and availability separately for each batch. The [FishBase entry for A. baenschi](https://www.fishbase.org/summary/2179) warrants particular care. Photo credits remain in `credits.html`. After changing local photos, regenerate responsive sources with `node tools/webp.js` using the cwebp utility.
+
+## Languages and analytics
+
+The build writes one dictionary per language under `assets/locales/` with a shared index of category terms. The portable offline version uses the complete dictionary. All 12 catalogue species are searchable from the homepage. An explicit full-list action resets the catalogue, while ordinary back navigation retains the search.
+
+`stock_start` and `quote_start` begin each form entry cycle. Shared requests have a separate event and do not count as additional successful requests. WhatsApp clicks and freight reviews are separate from form submissions. Reconcile actual delivery and qualified enquiries with the sales inbox by reference. Do not send contact details, references or raw search terms to analytics.
+
+## Reviewing the new pages
+
+After publication, compare the first 28 days with the previous 28 days. Group Search Console impressions, non-brand queries, clicks and CTR by route and language. Check indexing and the selected canonical URL first. Measure stock list requests and completed quote requests separately from contact button clicks. The optional event hooks use a catalogue result count and species IDs. They omit raw search text and customer details.

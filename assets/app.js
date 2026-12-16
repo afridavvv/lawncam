@@ -12,7 +12,7 @@
   function mailLink(subject, body) { return "mailto:" + CFG.email + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body); }
 
   function t(key) {
-    return (I18N[lang] && I18N[lang][key]) || I18N.en[key] || key;
+    return (I18N[lang] && I18N[lang][key]) || I18N.en?.[key] || key;
   }
   function $(sel) { return document.querySelector(sel); }
   function el(tag, attrs, text) {
@@ -21,17 +21,97 @@
     if (text != null) e.textContent = text;
     return e;
   }
-  function store(key, val) {
-    try { if (val === undefined) return localStorage.getItem(key); localStorage.setItem(key, val); } catch (e) { return null; }
+  const sessionFallback={};
+  function storageWarning(){
+    const warning=$("#storage-note");
+    if (warning) warning.hidden=false;
+  }
+  function tabState(key,value) {
+    const k="lawncam_"+key;
+    if (value!==undefined) sessionFallback[k]=value;
+    try {
+      if (value===undefined) return JSON.parse(sessionStorage.getItem(k));
+      if (value===null) sessionStorage.removeItem(k);
+      else sessionStorage.setItem(k,JSON.stringify(value));
+    } catch (_) { storageWarning(); return sessionFallback[k]||null; }
+  }
+  function currentFish() { return SPECIES.find(s=>pages.detail(s.id)===route); }
+  function clearSelections() {
+    tabState("grades",null);
+    tabState("grade_choices",null);
+    if (currentFish()) bindGrades(currentFish().id,$("#detail-options"),$("#detail-add"));
+    delete $("#size-options").dataset.grade;
+    setWhatsApp();
   }
 
   // ---------- language ----------
   // Each language is its own pre-rendered page (/ for English, /zh/, /fr/ ...), built by tools/build.js.
-  function langPath(code) { return code === "en" ? "/" : "/" + code + "/"; }
+  var pages=window.LAWNCAM_PAGES;
+  var route=document.documentElement.dataset.route || "/";
+  function langPath(code) { return pages.url(code,route); }
+
+  // The portable preview keeps the path in the fragment. Published pages use normal URLs.
+  function previewPath() {
+    var parts=location.hash.slice(1).split("#"), path=parts[0];
+    if (!path.startsWith("/")) return {route:"/",code:pickLang(),id:path};
+    var prefix=path.split("/")[1];
+    var code=isLang(prefix)?prefix:"en";
+    if (isLang(prefix)) path=path.slice(prefix.length+1);
+    return {route:pages.routes.includes(path)?path:"/",code:code,id:parts[1]||""};
+  }
+  function jumpTo(id) {
+    var target=id && document.getElementById(id);
+    if (target) {
+      target.scrollIntoView({behavior:"instant"});
+      if (target.hasAttribute("tabindex")) target.focus({preventScroll:true});
+    }
+    else window.scrollTo({top:0,behavior:"instant"});
+  }
+  function previewNavigate() {
+    var next=previewPath();
+    if (route!==next.route || lang!==next.code) {
+      if (profile.open) profile.close();
+      if (lang!==next.code) { clearReceipt("quote"); clearReceipt("stock"); }
+      route=next.route;
+      applyLang(next.code);
+      resume();
+      updateContact();
+    }
+    jumpTo(next.id);
+  }
+  function setupPage(code) {
+    var T=Object.assign({},I18N.en,I18N[code]);
+    var p=pages.page(route,T);
+    document.title=p.title;
+    $('meta[name="description"]').content=p.meta_desc;
+    if (CFG.standalone) {
+      document.documentElement.dataset.route=route;
+      document.querySelectorAll("[data-views]").forEach(function(section){
+        section.hidden=!section.dataset.views.split(" ").includes(p.type);
+      });
+      $("#landing").innerHTML=pages.render(code,route,T);
+      document.querySelectorAll("[data-go]").forEach(function(a){ a.href=pages.href(code,a.dataset.go); });
+      document.querySelectorAll("header a:not([data-go]),footer .brand,footer nav:not(.f-langs) a:not([data-go])").forEach(function(a){
+        if (!a.dataset.original) a.dataset.original=a.getAttribute("href");
+        a.href=pages.anchor(code,p.type,a.dataset.original);
+      });
+      document.querySelectorAll(".f-langs a").forEach(function(a){a.href=pages.href(a.hreflang,route);});
+    }
+    const catalog=["home","stock"].includes(p.type)?"#fish":pages.href(code,"/stock-list/#fish");
+    for (const id of ["#browse-order","#skip-fish","#receipt-browse"]) $(id).href=catalog;
+    updateFreight();
+    setWhatsApp();
+    if (p.fish) {
+      bindGrades(p.fish.id,$("#detail-options"),$("#detail-add"));
+      track("species_page",{species:p.fish.id});
+    } else if (p.type!=="home") track(p.type+"_page");
+  }
+
   function isLang(c) { return LANGS.some(function (l) { return l.code === c; }); }
 
   function pickLang() {
     var q = new URLSearchParams(location.search).get("lang");
+    if (CFG.standalone) return isLang(q) ? q : "en";
     var page = document.documentElement.lang;
     if (q && isLang(q) && q !== page) { location.replace(langPath(q) + location.hash); }
     return isLang(page) ? page : "en";
@@ -48,126 +128,353 @@
       n.setAttribute(p[0], t(p[1]));
     });
     $("#lang").value = code;
+    $("#lang-code").textContent = code === "zh" ? "中文" : code.toUpperCase();
+    if ($("#quick")) {
+      $("#quick h3").textContent=t(route==="/stock-list/"?"stock_email":"quick_title");
+      $("#quick [data-i18n=quick_sub]").textContent=t(route==="/stock-list/"?"stock_note":"quick_sub");
+    }
     renderFish();
     renderCart();
     renderSpeciesSelect();
     renderContact();
+    setupPage(code);
   }
 
   // ---------- catalogue ----------
-  var filter = "all";
-  function renderFish() {
-    var T = Object.assign({}, I18N.en, I18N[lang]);
-    $("#fish-grid").innerHTML = SPECIES.filter(function (s) { return filter === "all" || s.group === filter; }).map(function (s) {
-      return fishCardHTML(s, T, cart.some(function (c) { return c.id === s.id; }));
-    }).join("");
+  // Keep the product grid light even when the browser prefetches several screens.
+  function showThumbnail(figure) {
+    var template=figure.querySelector("template");
+    if (template) template.replaceWith(template.content);
   }
-
-  $("#fish-grid").addEventListener("click", function (e) {
+  var thumbnails = "IntersectionObserver" in window ? new IntersectionObserver(function(entries){
+    entries.forEach(function(entry){
+      if (!entry.isIntersecting) return;
+      thumbnails.unobserve(entry.target);
+      showThumbnail(entry.target);
+    });
+  },{rootMargin:"420px 0px"}) : null;
+  function observeThumbnails() {
+    if(thumbnails) thumbnails.disconnect();
+    document.querySelectorAll(".fish-media template").forEach(function(template){
+      if(thumbnails) thumbnails.observe(template.parentNode);
+      else showThumbnail(template.parentNode);
+    });
+  }
+  var cachedCatalog=tabState("catalog")||{};
+  var filter=["mbuna","peacock","hap"].includes(cachedCatalog.filter)?cachedCatalog.filter:"all";
+  function setFilter(value) {
+    filter=value;
+    document.querySelectorAll(".filters button").forEach(function(b){
+      var pressed=b.dataset.filter===filter;
+      b.classList.toggle("active",pressed);
+      b.setAttribute("aria-pressed",String(pressed));
+    });
+    renderFish();
+  }
+  function renderFish() {
+    var grid=$("#fish-grid");
+    if (!grid) return;
+    var query=$("#fish-search").value.trim();
+    var T=Object.assign({},I18N.en,I18N[lang]);
+    var featured=route==="/" && !query && filter==="all";
+    var scope=featured?"featured":"all";
+    var matches=SPECIES.filter(s=>pages.matches(s,query,T));
+    var found=featured?pages.highlights():matches.filter(s=>filter==="all" || s.group===filter);
+    var outside=!found.length && matches.length>0;
+    $('.filters [data-filter="all"]').textContent=t(route==="/"&&!query?"short_featured":"filter_all");
+    $("#catalog-title").textContent=t(featured?"featured":"fish_title");
+    $("#match-count").textContent=t("results").replace("{n}",found.length).replace("{total}",SPECIES.length);
+    $("#empty-search").hidden=found.length!==0;
+    $("#empty-reason").textContent=t(outside?"other_group":"nothing").replace("{n}",matches.length);
+    $("#across-groups").hidden=!outside;
+    $("#reset-search").textContent=t(route==="/"?"restore_featured":"reset_search");
+    $("#reset-search").hidden=!query && filter==="all";
+    $("#catalog-all").hidden=route!=="/";
+    $("#catalog-all").href=pages.href(lang,"/stock-list/#fish");
+    $("#catalog-stock").href=route==="/stock-list/"?"#quick":pages.href(lang,"/stock-list/");
+    if (grid.dataset.group!==filter || grid.dataset.lang!==lang || grid.dataset.query!==query || grid.dataset.scope!==scope) {
+      Object.assign(grid.dataset,{group:filter,lang:lang,query:query,scope:scope});
+      grid.innerHTML=found.map(s=>fishCardHTML(s,T,cart.some(c=>c.id===s.id),lang)).join("");
+      observeThumbnails();
+    }
+    grid.querySelectorAll("[data-add]").forEach(function(btn){
+      var yes=cart.some(c=>c.id===btn.dataset.add);
+      var s=SPECIES.find(x=>x.id===btn.dataset.add);
+      btn.classList.toggle("done",yes);
+      btn.textContent=t(yes?"added":"add_to_order");
+      btn.setAttribute("aria-label",btn.textContent+" · "+s.trade);
+    });
+  }
+  function rememberFilter(){
+    var query=$("#fish-search").value;
+    tabState("catalog",query||filter!=="all"?{filter,query}:null);
+  }
+  if ($("#fish-search")) {
+    var searchTimer;
+    if (typeof cachedCatalog.query==="string") $("#fish-search").value=cachedCatalog.query.slice(0,100);
+    $("#fish-search").oninput=function(){
+      renderFish();
+      rememberFilter();
+      clearTimeout(searchTimer);
+      if (this.value.trim()) searchTimer=setTimeout(function(){
+        track("catalog_search",{matches:$("#fish-grid").childElementCount});
+      },500);
+    };
+    $("#reset-search").onclick=function(){
+      clearTimeout(searchTimer);
+      $("#fish-search").value="";
+      setFilter("all"); rememberFilter();
+      $("#fish-search").focus();
+    };
+    $("#across-groups").onclick=function(){
+      setFilter("all"); rememberFilter();
+      $("#fish-search").focus();
+      track("search_recovered");
+    };
+  }
+  document.addEventListener("click",function(e){
+    const all=e.target.closest("#catalog-all,.related-head .full-list");
+    if (!all || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    tabState("catalog",null);
+    if (CFG.standalone && $("#fish-search")) {
+      $("#fish-search").value="";
+      setFilter("all");
+    }
+    track("catalog_all");
+  });
+  $("#fish-grid")?.addEventListener("click", function (e) {
     var b = e.target.closest("[data-add]");
-    if (b) addItem(b.dataset.add);
+    if (b) {
+      var id = b.dataset.add;
+      addItem(id);
+      if (!b.isConnected) $("[data-add='"+id+"']").focus({preventScroll:true});
+    }
   });
 
   document.querySelectorAll(".filters button").forEach(function (b) {
-    b.onclick = function () {
-      filter = b.dataset.filter;
-      document.querySelectorAll(".filters button").forEach(function (x) { x.classList.toggle("active", x === b); });
-      renderFish();
+    b.setAttribute("aria-pressed",String(b.dataset.filter===filter));
+    b.classList.toggle("active",b.dataset.filter===filter);
+    b.onclick=function(){
+      setFilter(b.dataset.filter);
+      rememberFilter();
     };
   });
 
-  // ---------- cart ----------
+    // ---------- cart ----------
   function speciesLabel(item) {
     if (item.id === "other") return item.custom;
     var s = SPECIES.filter(function (x) { return x.id === item.id; })[0];
     return s ? s.trade + " (" + s.name + ")" : item.id;
   }
 
-  function addItem(id, custom) {
-    if (id !== "other" && cart.some(function (c) { return c.id === id; })) {
-      location.hash = "#order";
+  var sizes = ["s", "m", "l", "mix"];
+  function keyOf(item) {
+    return item.id === "other" ? "other:" + item.custom.trim().toLowerCase() : item.id;
+  }
+  function same(a, b) { return keyOf(a) === keyOf(b); }
+  function isQty(value) { return Number.isSafeInteger(value) && value > 0; }
+
+  function addItem(id, custom, extra) {
+    var item = { id: id, custom: custom || "", size: "", qty: null };
+    var rows = cart.filter(function (c) { return same(c, item); });
+    var pending = rows.find(function (c) { return !c.size; });
+    if (rows.length && (!extra || pending || rows.length >= sizes.length)) {
+      track("quote_view",{source:"item"});
+      var index = cart.indexOf(pending || rows[0]);
+      var row = $("#cart-body").children[index];
+      row.scrollIntoView({block: "center"});
+      row.querySelector(pending ? "select" : "input").focus({preventScroll:true});
       return;
     }
-    cart.push({ id: id, custom: custom || "", size: "m", qty: 50 });
+    cart.push(item);
     saveCart();
     renderCart();
     renderFish();
+    track("quote_add", {species: id});
+    if (extra || id === "other") $("#cart-body").lastElementChild.querySelector("select").focus();
   }
 
-  function saveCart() { store("lawncam_cart", JSON.stringify(cart)); }
-
+  function totals(){ return summaryFor(cart); }
+  function validCount(input) {
+    return /^[0-9]+$/.test(input.value) && isQty(input.valueAsNumber);
+  }
+  function saveCart() {
+    if (!pending.quote && !sending) clearReceipt("quote");
+    quotes.save(cart);
+    $("#totals").textContent=totals();
+    updateRetryLabel();
+    updateLocalCopy();
+  }
+  function updateLocalCopy(){
+    updateFreight();
+    const btn=$("#copy-list");
+    btn.hidden=!cart.length;
+    const box=$("#manual-list");
+    box.hidden=true;
+    box.value="";
+    btn.textContent=t("copy_list");
+  }
+  $("#copy-list").onclick=async function(){
+    const text=cart.map(c=>speciesLabel(c)+" | "+(SIZE_EN[c.size]||"-")+" | "+(c.qty||"-")).join("\n");
+    try {await navigator.clipboard.writeText(text);this.textContent=t("copied");}
+    catch(_){const box=$("#manual-list");box.value=text;box.hidden=false;box.focus();box.select();}
+  };
   function renderCart() {
+    updateLocalCopy();
+    updateRetryLabel();
+    refreshGradeAction();
     var body = $("#cart-body");
-    body.innerHTML = "";
+    $("#cart-empty").textContent=t("cart_empty");
+    body.replaceChildren();
     $("#cart-empty").hidden = cart.length > 0;
-    $("#cart-table").hidden = cart.length === 0;
+    $("#cart-table").hidden = $("#totals").hidden = $(".basket").hidden = !cart.length;
+    $("#totals").textContent = totals();
+    $("#basket-count").textContent = cart.length;
+    $(".basket").setAttribute("aria-label",t("cart_title")+" ("+cart.length+")");
     cart.forEach(function (item, i) {
-      var tr = el("tr");
-      tr.appendChild(el("td", { "data-label": t("col_species") }, speciesLabel(item)));
+      var tr = el("tr", {"data-uid":item.uid});
+      var label = speciesLabel(item);
+      var name = el("td", { "data-label": t("col_species") }, label);
+      tr.appendChild(name);
+      label=(i+1)+" · "+label+" · "+t(item.size?"size_"+item.size:"choose");
       var tdSize = el("td", { "data-label": t("col_size") });
-      var sel = el("select", { "aria-label": t("col_size") });
-      ["s", "m", "l", "mix"].forEach(function (k) {
-        var o = el("option", { value: k }, t("size_" + k));
-        if (item.size === k) o.selected = true;
+      var sel = el("select", { "aria-label": label+" · "+t("col_size"), required:"" });
+      sel.appendChild(el("option",{value:"",disabled:""},t("choose")));
+      sizes.forEach(function (k) {
+        var o = el("option", { value:k }, t("size_"+k));
+        o.disabled = cart.some(function (c) { return same(c,item) && c!==item && c.size===k; });
         sel.appendChild(o);
       });
-      sel.onchange = function () { item.size = sel.value; saveCart(); };
+      sel.value = item.size;
+      sel.onchange = function () {
+        item.size = sel.value;
+        syncGrade(item.id);
+        saveCart();
+        renderCart();
+        body.children[i].querySelector("input").focus();
+      };
       tdSize.appendChild(sel);
       var tdQty = el("td", { "data-label": t("col_qty") });
-      var qty = el("input", { type: "number", min: "1", step: "1", value: item.qty, "aria-label": t("col_qty") });
-      qty.oninput = function () { item.qty = Math.max(1, parseInt(qty.value, 10) || 1); saveCart(); };
+      var qty = el("input", { type:"number", required:"", inputmode:"numeric", min:"1", step:"1",
+        value:isQty(item.qty) ? item.qty : "", placeholder:"—", "aria-label":label+" · "+t("col_qty") });
+      qty.oninput = function () {
+        item.qty = validCount(qty) ? qty.valueAsNumber : null;
+        qty.setCustomValidity(item.qty === null ? t("qty_error") : "");
+        saveCart();
+      };
       tdQty.appendChild(qty);
-      var tdRm = el("td");
-      var rm = el("button", { type: "button", "class": "link-remove" }, t("remove"));
-      rm.onclick = function () { cart.splice(i, 1); saveCart(); renderCart(); renderFish(); };
-      tdRm.appendChild(rm);
-      tr.appendChild(tdSize); tr.appendChild(tdQty); tr.appendChild(tdRm);
+      var controls = el("td", {"class":"row-actions"});
+      var rm = el("button", { type:"button", "class":"link-remove", "aria-label":t("remove")+" "+label }, t("remove"));
+      rm.onclick = function () {
+        cart.splice(i,1); syncGrade(item.id); saveCart(); renderCart(); renderFish();
+        var next = body.children[Math.min(i, cart.length-1)];
+        (next ? next.querySelector("select") : $("#add-species")).focus();
+      };
+      var rows = cart.filter(function(c) {return same(c,item);});
+      if (rows.length < sizes.length && rows[rows.length-1]===item) {
+        var more = el("button",{type:"button","class":"add-size","aria-label":t("size_extra")+" · "+label}, "+ "+t("size_extra"));
+        more.onclick = function () {
+          if (!item.size) { sel.reportValidity(); return; }
+          addItem(item.id,item.custom,true);
+        };
+        controls.appendChild(more);
+      }
+      controls.appendChild(rm);
+      tr.append(tdSize,tdQty,controls);
       body.appendChild(tr);
     });
   }
 
+  // Only explicit edits are pending additions, never the default on a species page.
+  var staged=tabState("adding");
   function renderSpeciesSelect() {
-    var sel = $("#add-species");
-    var prev = sel.value;
-    sel.innerHTML = "";
-    SPECIES.forEach(function (s) { sel.appendChild(el("option", { value: s.id }, s.trade + " (" + s.name + ")")); });
-    sel.appendChild(el("option", { value: "other" }, t("other_species")));
-    if (prev) sel.value = prev;
-    $("#add-other").hidden = sel.value !== "other";
+    var sel=$("#add-species"), fish=currentFish();
+    sel.innerHTML="";
+    sel.appendChild(el("option",{value:"",disabled:""},t("pick_species")));
+    SPECIES.forEach(function(s){sel.appendChild(el("option",{value:s.id},s.trade+" ("+s.name+")"));});
+    sel.appendChild(el("option",{value:"other"},t("other_species")));
+    sel.value=staged?staged.id:fish?fish.id:"";
+    $("#add-other").value=staged?.name||"";
+    $("#add-other").hidden=sel.value!=="other";
+    $("#pending-action").hidden=true;
+    refreshSelection();
   }
-  $("#add-species").onchange = function () { $("#add-other").hidden = this.value !== "other"; };
+  function refreshSelection() {
+    const fish=currentFish(), selected=fish && (tabState("grades")||{})[fish.id];
+    const label=$("#selected-grade");
+    label.hidden=!fish || $("#add-species").value!==fish.id || !sizes.includes(selected);
+    label.textContent=label.hidden?"":fish.trade+" · "+t("size_"+selected);
+    $("#add-btn").disabled=!$("#add-species").value;
+  }
+  function stageItem(){
+    const id=$("#add-species").value;
+    const name=id==="other"?$("#add-other").value:"";
+    staged=id?{id,name}:null;
+    tabState("adding",staged);
+    updateRetryLabel();
+    $("#pending-action").hidden=true;
+    $("#add-other").hidden=id!=="other";
+    refreshSelection();
+  }
+  function unstage() {
+    staged=null;
+    tabState("adding",null);
+    updateRetryLabel();
+    $("#pending-action").hidden=true;
+    $("#add-other").value="";
+  }
+  $("#add-species").onchange=stageItem;
+  $("#add-other").addEventListener("input",stageItem);
+  $("#add-other").addEventListener("keydown",function(e){
+    if (e.key==="Enter" && !e.isComposing) {e.preventDefault();$("#add-btn").click();}
+  });
+  $("#discard-add").onclick=function(){unstage();renderSpeciesSelect();$("#submit-btn").focus();};
+  $("#resolve-add").onclick=function(){$("#add-btn").click();};
   $("#add-btn").onclick = function () {
-    var id = $("#add-species").value;
-    if (id === "other") {
-      var name = $("#add-other").value.trim();
-      if (!name) { $("#add-other").focus(); return; }
-      addItem("other", name);
-      $("#add-other").value = "";
-    } else {
-      addItem(id);
+    var id=$("#add-species").value;
+    if (!id) return;
+    const name=id==="other"?$("#add-other").value.trim():"";
+    if (id==="other") {
+      if (!name) {$("#add-other").focus();return;}
+      const catalog=SPECIES.find(s=>[s.trade,s.name,s.trade+" ("+s.name+")"].some(x=>x.toLowerCase()===name.toLowerCase()));
+      if (catalog) {
+        if (!window.confirm(t("same_name").replace("{fish}",catalog.trade))) {
+          $("#add-other").focus();return;
+        }
+        id=catalog.id;
+      }
     }
+    unstage();
+    renderSpeciesSelect();
+    if (currentFish()?.id===id && $("#detail-add") && !$("#detail-add").disabled) {
+      $("#detail-add").click();
+      return;
+    }
+    addItem(id,id==="other"?name:"");
+    const row=cart.findIndex(c=>same(c,{id,custom:name})&&!c.size);
+    if (row>=0) $("#cart-body").children[row].querySelector("select").focus();
   };
 
   // ---------- submit ----------
-  var SIZE_EN = { s: "Small (3-5 cm)", m: "Medium (5-8 cm)", l: "Large (8 cm+)", mix: "Mixed / any" };
+  var SIZE_EN = { s: "Small (3 to under 5 cm)", m: "Medium (5 to under 8 cm)", l: "Large (8 cm+)", mix: "Mixed / any" };
 
   function orderRef() {
     var d = new Date();
     var p = function (n) { return (n < 10 ? "0" : "") + n; };
     return "LC-" + String(d.getFullYear()).slice(2) + p(d.getMonth() + 1) + p(d.getDate()) + "-" +
-      Math.random().toString(36).slice(2, 6).toUpperCase();
+      Array.from(crypto.getRandomValues(new Uint8Array(4)),v=>v.toString(16).padStart(2,"0")).join("").toUpperCase();
   }
 
   function orderText(ref, f) {
     var lines = [
-      "New order request " + ref,
+      "New quote request " + ref,
       "",
       "Company: " + (f.company || "-"),
       "Contact: " + f.name,
       "Email: " + f.email,
       "Phone/WhatsApp: " + (f.phone || "-"),
       "Country: " + f.country,
-      "Destination airport: " + f.airport,
+      "Destination airport or city: " + f.airport,
       "Preferred shipping date: " + (f.date || "-"),
       "Website language: " + lang,
       "",
@@ -176,14 +483,21 @@
     cart.forEach(function (c, i) {
       lines.push((i + 1) + ". " + speciesLabel(c) + " | " + SIZE_EN[c.size] + " | " + c.qty + " pcs");
     });
+    lines.push("Total: " + cart.reduce(function(n,c){return n+c.qty;},0) + " pcs");
+    if (f.mixed) lines.push("Please check mixed-box options.");
     lines.push("", "Notes:", f.notes || "-");
     return lines.join("\n");
   }
 
   // Sends one message to the site inbox through Web3Forms. Resolves on success, rejects on any failure.
   function sendForm(subject, ref, replyto, text) {
+    if (CFG.preview) {
+      return CFG.previewSend ? CFG.previewSend() : Promise.resolve();
+    }
+    var controller = new AbortController();
+    var timeout = setTimeout(function(){controller.abort();},15000);
     return fetch("https://api.web3forms.com/submit", {
-      method: "POST",
+      method: "POST", signal:controller.signal,
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({
         access_key: CFG.web3formsKey,
@@ -193,144 +507,715 @@
         order_ref: ref,
         message: text
       })
-    }).then(function (r) { return r.json(); }).then(function (res) {
+    }).then(function (r) { if (!r.ok) throw Error("Delivery unconfirmed"); return r.json(); }).then(function (res) {
       if (!res.success) throw new Error(res.message);
-    });
+    }).finally(function(){clearTimeout(timeout);});
   }
 
   function track(name, data) {
+    // Only event names, a language and predefined catalogue/guide identifiers.
+    data = Object.assign({language:lang,page:route},data);
+    if (CFG.preview) {
+      var summary=tabState("metrics")||{};
+      summary[name]=(summary[name]||0)+1;
+      tabState("metrics",summary);
+    }
+    document.dispatchEvent(new CustomEvent("lawncam:event",{detail:{name:name,data:data}}));
+    if (CFG.preview) return;
     try {
       if (window.umami) window.umami.track(name, data);
       if (window.gtag) window.gtag("event", name, data);
     } catch (e) {}
   }
 
-  function copyText(text, btn) {
-    var shown = function () {
-      btn.textContent = t("copied");
-      setTimeout(function () { btn.textContent = t("after_copy"); }, 1800);
-    };
-    var old = function () {
-      var ta = el("textarea", { readonly: "" });
-      ta.value = text;
-      ta.style.cssText = "position:fixed;top:0;opacity:0";
-      document.body.appendChild(ta);
-      ta.select();
-      try { if (document.execCommand("copy")) shown(); } catch (e) {}
-      document.body.removeChild(ta);
-    };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(shown, old);
-    else old();
+  // Retry the same enquiry with its original reference, even after a page reload.
+  // A different quantity, address or other detail starts a separate request.
+  var started={};
+  function begin(type){
+    if (started[type]) return;
+    started[type]=true;
+    track(type+"_start");
+  }
+  var sending = false;
+  var pending = {};
+  function pendingKey(type) { return "lawncam_pending_" + type; }
+  function keepPending(type, value) {
+    pending[type] = value;
+    try {
+      if (value) sessionStorage.setItem(pendingKey(type), JSON.stringify(value));
+      else sessionStorage.removeItem(pendingKey(type));
+    } catch(e) {}
   }
 
-  // After a submit (sent or failed) the buyer can pass the same order to us on a second channel,
-  // so one message lost in a spam folder does not lose the order.
-  function showAfter(sent, subject, text) {
-    $("#after-hint").textContent = t(sent ? "after_hint" : "fail_hint");
-    var wa = $("#after-wa");
-    wa.hidden = !WA;
-    if (WA) wa.href = waLink(text);
-    $("#after-mail").href = mailLink(subject, text);
-    $("#after-copy").textContent = t("after_copy");
-    $("#after-copy").onclick = function () { copyText(text, this); };
-    $("#order-after").hidden = false;
+  function publicRows() {
+    return cart.map(({id,custom,size,qty})=>({id,custom:custom||"",size,qty}));
+  }
+  function payload(type, fields) {
+    var quote = type === "quote";
+    var key = JSON.stringify([fields,quote ? publicRows() : []]);
+    if (pending[type]?.key===key && (!quote || !differentList(pending[type]))) return pending[type];
+    var ref = orderRef().replace("LC-",quote ? "LC-" : "LQ-");
+    var subject = quote ? "LAWNCAM quote request " + ref + " - " + (fields.company || fields.name)
+                        : "LAWNCAM stock list request " + ref;
+    var text = quote ? orderText(ref, fields) : [
+      "Stock list and price request " + ref, "",
+      "Email: " + fields.email, "Phone/WhatsApp: " + (fields.phone || "-"),
+      "Country: " + fields.country, "Website language: " + lang
+    ].join("\n");
+    return {fields:{...fields},rows:quote?cart.map(row=>({...row})):[],lang:lang,
+      key:key, ref:ref, subject:subject + " ("+fields.country+")", text:text, email:fields.email};
   }
 
-  $("#order-form").addEventListener("submit", function (e) {
-    e.preventDefault();
-    var form = e.target;
-    var msg = $("#form-msg");
-    msg.className = "form-msg";
-    $("#order-after").hidden = true;
-    if (!cart.length) { msg.textContent = t("need_items"); msg.classList.add("err"); return; }
-    if (!form.checkValidity()) { form.reportValidity(); return; }
-    if (form.botcheck.checked) return;
-
-    var f = {};
-    ["company", "name", "email", "phone", "country", "airport", "date", "notes"].forEach(function (k) { f[k] = form[k].value.trim(); });
-    var ref = orderRef();
-    var text = orderText(ref, f);
-    var subject = "LAWNCAM order " + ref + " - " + (f.company || f.name) + " (" + f.country + ")";
-    var done = function () {
-      msg.textContent = t("success").replace("{ref}", ref);
-      msg.classList.add("ok");
-      showAfter(true, subject, text);
-      cart = []; saveCart(); renderCart(); renderFish(); form.reset();
-      // count the order in the analytics service if one is configured (see config.js)
-      track("order", { country: f.country });
+  function channel(type) {
+    var quote = type === "quote";
+    return {
+      form: $(quote ? "#order-form" : "#quick"),
+      msg: $(quote ? "#form-msg" : "#quick-msg"),
+      button: $(quote ? "#submit-btn" : "#quick-btn"),
+      prefix: quote ? "#order-" : "#stock-"
     };
-
-    if (!CFG.web3formsKey) {
-      location.href = mailLink(subject, text);
-      msg.textContent = t("mail_fallback");
-      msg.classList.add("ok");
-      track("order", { country: f.country });
+  }
+  function clearReceipt(type) {
+    var ui = channel(type);
+    if (!ui.form) return;
+    ui.msg.textContent = "";
+    ui.msg.className = "form-msg";
+    $(ui.prefix+"after").hidden = true;
+    $(ui.prefix+"after textarea").value = "";
+    $(ui.prefix+"copy").onclick = null;
+    $(ui.prefix+"retry").onclick=null;
+    delete $(ui.prefix+"wa").dataset.sample;
+    if (type==="stock") {
+      $("#reuse-details").hidden=true;
+      $("#reuse-details").onclick=null;
+    } else updateRetryLabel();
+    ["wa","mail"].forEach(function(k){$(ui.prefix+k).removeAttribute("href");});
+  }
+  function summaryFor(rows) {
+    return t("summary").replace("{n}",new Set(rows.map(keyOf)).size)
+      .replace("{q}",rows.every(r=>isQty(r.qty))?rows.reduce((sum,row)=>sum+row.qty,0):"—");
+  }
+  function countLabel(key, rows) {
+    const count=rows.every(row=>isQty(row.qty)) ? rows.reduce((n,r)=>n+r.qty,0) : "—";
+    return t(key).replace("{q}",count);
+  }
+  function differentList(data) {
+    // Recreating a removed row is a new request even with identical quantities.
+    return JSON.stringify(publicRows())!==JSON.stringify(JSON.parse(data.key)[1]) ||
+      cart.some((row,i)=>row.uid!==data.rows[i]?.uid);
+  }
+  function updateRetryLabel() {
+    const completed=!cart.length && !staged && $("#form-msg").classList.contains("ok");
+    $("#receipt-browse").hidden=!completed;
+    $("#submit-btn").hidden=completed;
+    const prev=pending.quote;
+    const changed=prev && !$("#order-after").hidden && differentList(prev);
+    if (!sending) $("#submit-btn").textContent=changed && cart.length?countLabel("new_list",cart):t("review");
+    $("#retry-diff").hidden=!changed;
+    if (changed) $("#retry-diff").textContent=t("changed_list").replace("{ref}",prev.ref);
+  }
+  const receiptTimers={};
+  const receiptLifetime=30*60*1000;
+  function forgetReceipt(type) {
+    clearTimeout(receiptTimers[type]);
+    tabState("last_"+type,null);
+  }
+  // A reload restores just the reference and count, never the full message.
+  function showReceipt(type, data) {
+    const key="last_"+type, ui=channel(type);
+    const last=data ? {ref:data.ref,at:Date.now(),
+      count:data.rows.reduce((total,row)=>total+row.qty,0)} : tabState(key);
+    if (!last) return;
+    const remaining=receiptLifetime-(Date.now()-last.at);
+    if (!(remaining>0 && remaining<=receiptLifetime) || !/^L[CQ]-\d{6}-[0-9A-F]{8}$/.test(last.ref)) {
+      forgetReceipt(type);
       return;
     }
+    if (data) tabState(key,last);
+    clearTimeout(receiptTimers[type]);
+    receiptTimers[type]=setTimeout(function(){
+      if (tabState(key)?.at!==last.at) return;
+      forgetReceipt(type);
+      if (ui.msg?.querySelector("bdi")?.textContent===last.ref) clearReceipt(type);
+    },remaining);
+    if (!ui.form || (!data && ui.msg.textContent)) return;
+    const line=el("span",{class:"receipt-line"});
+    const code=el("bdi",{dir:"ltr"},last.ref);
+    const copy=el("button",{type:"button"},t("copy_ref"));
+    copy.onclick=async function(){
+      try {
+        await navigator.clipboard.writeText(last.ref);
+        copy.textContent=t("copied");
+        setTimeout(()=>{copy.textContent=t("copy_ref");},1800);
+      } catch (_) {
+        const range=document.createRange();
+        range.selectNodeContents(code);
+        const selection=window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+    };
+    line.append(code,copy);
+    const label=t(type==="quote"?"last_quote":"last_stock").replace("{q}",last.count);
+    const info=t(CFG.preview?"preview":type==="quote"?"success":"quick_ok");
+    ui.msg.className="form-msg ok";
+    ui.msg.replaceChildren(el("span",{class:"receipt-head"},label),el("span",{class:"receipt-info"},info),line);
+    if (type==="quote") updateRetryLabel();
+  }
+  function receipt(type, data, ok) {
+    var ui = channel(type), p = ui.prefix;
+    if (ok) showReceipt(type,data);
+    else {
+      ui.msg.textContent=t("delivery")+" · "+data.ref;
+      ui.msg.className="form-msg err";
+    }
+    $(p+"after").hidden = false;
+    $(p+"retry").hidden = ok;
+    $(p+"retry").textContent=type==="quote" ? countLabel("original",data.rows) : t("retry");
+    $(p+"retry").onclick = ok ? null : function () {
+      if (sending) return;
+      if (type==="quote") showReview(data.rows,data.fields,data);
+      else ui.form.requestSubmit();
+    };
+    if (type==="quote") {
+      $("#order-hint").textContent=ok?t("retry_hint"):t("original_hint").replace("{ref}",data.ref);
+      updateRetryLabel();
+    } else {
+      const reuse=$("#reuse-details");
+      reuse.hidden=!ok;
+      reuse.onclick=ok?function(){
+        var form=$("#order-form");
+        for (const name of ["email","country"]) {
+          const field=form.elements[name];
+          if (!field.value.trim()) {
+            field.value=data.fields[name];
+            field.dispatchEvent(new Event("input",{bubbles:true}));
+          }
+        }
+        reuse.hidden=true;
+        reuse.onclick=null;
+        track("stock_to_quote");
+        jumpTo(cart.length?"order-form":"fish");
+      }:null;
+    }
+    $(p+"wa").hidden = ok || !WA;
+    $(p+"mail").hidden = ok;
+    if (!ok) {
+      $(p+"wa").href = CFG.preview ? "#preview" : waLink(data.text);
+      $(p+"mail").href = CFG.preview ? "#preview" : mailLink(data.subject,data.text);
+      if (CFG.preview) $(p+"wa").dataset.sample=data.text;
+    }
+    $(p+"copy").textContent = t("copy_request");
+    $(p+"copy").onclick = async function () {
+      var btn = this;
+      track(type+"_copy");
+      try {
+        await navigator.clipboard.writeText(data.text);
+        btn.textContent = t("copied");
+        setTimeout(function(){btn.textContent=t("copy_request");},1800);
+      } catch(e) {
+        var manual = $(p+"after textarea");
+        manual.hidden = false;
+        manual.value = data.text;
+        manual.focus();
+        manual.select();
+      }
+    };
+    $(p+"after textarea").hidden = true;
+  }
 
-    var btn = $("#submit-btn");
-    btn.disabled = true;
-    btn.textContent = t("sending");
-    sendForm(subject, ref, f.email, text).then(done, function () {
-      // the order list stays in the cart; offer WhatsApp / email so the order is not lost
-      msg.textContent = t("error");
-      msg.classList.add("err");
-      showAfter(false, subject, text);
-    }).then(function () {
-      btn.disabled = false;
-      btn.textContent = t("submit");
+  const gate=window.createEnquiryGate(storageWarning);
+  // A different tab may have successfully retried this exact failed request.
+  // Do not acknowledge rows here: only the sender knows which revisions it reviewed.
+  async function reconcile(type) {
+    const data=pending[type], ui=channel(type);
+    if (sending || !data || !ui.form) return;
+    if (!await gate.confirmed(data) || sending || pending[type]!==data) return;
+    if (type==="quote" && replay===data) {
+      if (dialog.open) dialog.close();
+      replay=null;
+      $("#review-body").replaceChildren();
+    }
+    const fields=type==="stock"?stockDetails():readDetails(ui.form);
+    const unchanged=JSON.stringify(fields)===JSON.stringify(data.fields);
+    keepPending(type,null);
+    if (!unchanged) return;
+    clearReceipt(type);
+    started[type]=false;
+    if (type==="quote") $("#sync-note").hidden=!cart.length;
+    if (type==="stock" || (!cart.length && !staged)) {
+      draft(ui.form,"clear");
+      ui.form.reset();
+    }
+    showReceipt(type,data);
+  }
+  function checkPending() {
+    for (const type of ["quote","stock"]) reconcile(type).catch(storageWarning);
+  }
+  gate.watch(checkPending);
+  async function deliver(type, fields, original, reviewedRows) {
+    if (sending) return;
+    var ui = channel(type), data = original || payload(type,fields);
+    var isQuote = type==="quote";
+    var retry=!!original || data===pending[type];
+    forgetReceipt(type);
+    keepPending(type,data);
+    draft(ui.form,"save");
+    clearReceipt(type);
+    if (!CFG.preview && !CFG.web3formsKey) {
+      track(type+"_mail_open");
+      receipt(type,data,false);
+      ui.msg.textContent = t("mail_fallback")+" · "+data.ref;
+      location.href = mailLink(data.subject,data.text);
+      return;
+    }
+    sending = true;
+    ui.button.textContent = t("sending");
+    ui.form.inert = true;
+    $("#lang").disabled = true;
+    document.querySelectorAll("#quick-btn,#submit-btn,#clear-local").forEach(function(b){b.disabled=true;});
+    if (isQuote) document.querySelectorAll("#landing,#fish-grid").forEach(function(n){n.inert=true;});
+    var ok=false, shared=false;
+    try {
+      ok=await gate.run(data, retry, async function(){
+        if (retry) track(type+"_retry");
+        track(type+"_submit");
+        try { await sendForm(data.subject,data.ref,data.email,data.text); return true; }
+        catch (_) { return false; }
+      },function(record){
+        shared=true;
+        data.subject=data.subject.replace(data.ref,record.ref);
+        data.text=data.text.replace(data.ref,record.ref).replace("Website language: "+data.lang,"Website language: "+record.lang);
+        data.ref=record.ref;
+        data.lang=record.lang;
+        keepPending(type,data);
+        ui.msg.textContent=t("waiting").replace("{ref}",record.ref);
+        ui.msg.className="form-msg waiting";
+        track(type+"_shared");
+      });
+      if (ok && isQuote) await quotes.acknowledge(reviewedRows || data.rows);
+    } catch (_) {
+      // Leave the saved request available if the outcome is unknown.
+    } finally {
+      sending = false;
+      ui.form.inert = false;
+      $("#lang").disabled = false;
+      document.querySelectorAll("#landing,#fish-grid").forEach(function(n){n.inert=false;});
+      ui.button.textContent = t(isQuote ? "review" : "quick_send");
+      document.querySelectorAll("#quick-btn,#submit-btn,#clear-local").forEach(function(b){b.disabled=false;});
+    }
+    if (ok) {
+      keepPending(type,null);
+      started[type]=false;
+      if (isQuote) {
+        $("#review-body").replaceChildren();
+        $("#sync-note").hidden=!cart.length;
+      }
+      // If a newer list remains after sending the original, keep the buyer's
+      // current draft available for review, without deleting unsent rows.
+      if (!isQuote || (!cart.length && !staged)) {
+        draft(ui.form,"clear");
+        ui.form.reset();
+        if (isQuote) {
+          $("#add-other").hidden=true;
+          clearSelections();
+          renderSpeciesSelect();
+        }
+      }
+      if (isQuote) { renderCart(); renderFish(); }
+    }
+    receipt(type,data,ok);
+    checkPending();
+    if (!shared) track(type+(ok?"_success":"_failed"));
+    ui.msg.scrollIntoView({block:"center"});
+  }
+
+  var dateField = $('#order-form [name=date]');
+  function checkDate() {
+    var today = new Intl.DateTimeFormat("sv-SE", {timeZone:"Africa/Blantyre"}).format(new Date());
+    dateField.min = today;
+    dateField.setCustomValidity(dateField.value && dateField.value < today ? t("date_error") : "");
+  }
+  dateField.addEventListener("input", checkDate);
+  checkDate();
+
+  var dialog = $("#review");
+  $("#edit").onclick = function () { dialog.close(); };
+  function readDetails(form) {
+    var fields = {};
+    ["company","name","email","phone","country","airport","date","notes"].forEach(function(k){
+      fields[k] = form.elements[k].value.trim();
     });
+    if (form.elements.mixed.checked) fields.mixed=true;
+    return fields;
+  }
+  function validateText(form) {
+    const email=form.elements.email;
+    email.setCustomValidity(email.value && !/^[^@\s]+@[^@\s]+\.[^@\s.]+$/.test(email.value)?t("email_check"):"");
+    Array.from(form.elements).forEach(function(input){
+      if (input.type==="text" && input.required) input.setCustomValidity(input.value.trim() ? "" : t("required"));
+    });
+  }
+  function validateQuote(form) {
+    checkDate();
+    validateText(form);
+    if (!cart.length) {
+      $("#form-msg").className = "form-msg err";
+      $("#form-msg").textContent = t("need_items");
+      $("#cart-empty").textContent = t("need_items");
+      $("#add-species").focus();
+      return false;
+    }
+    if (pending.quote) updateRetryLabel();
+    cart.forEach(function(item,i) {
+      var row = $("#cart-body").children[i];
+      var qty = row.querySelector("input");
+      item.qty = validCount(qty) ? qty.valueAsNumber : null;
+      qty.setCustomValidity(item.qty===null ? t("qty_error") : "");
+      var dupe = item.size && cart.slice(0,i).some(function(c){return same(c,item)&&c.size===item.size;});
+      row.querySelector("select").setCustomValidity(dupe ? t("duplicate") : "");
+    });
+    saveCart();
+    return !form.elements.botcheck.checked && form.reportValidity();
+  }
+  var replay=null, replayRows=null;
+  function showReview(rows,fields,snapshot) {
+    if (dialog.open || sending) return;
+    replay=snapshot || null;
+    // If the buyer edited a quantity and put it back, use the row versions
+    // visible at review. Preserve edits made while the dialog is open or sending.
+    replayRows=snapshot && !differentList(snapshot) ? cart.map(row=>({...row})) : null;
+    $("#review-heading").textContent=snapshot?t("original_title").replace("{ref}",snapshot.ref):t("review");
+    const box=$("#review-body");
+    box.replaceChildren();
+    if (snapshot && differentList(snapshot)) box.appendChild(el("p",{class:"sync-note"},t("changed_list").replace("{ref}",snapshot.ref)));
+    rows.forEach(function(c) {
+      const row=el("div",{"class":"review-row"});
+      row.append(el("b",{dir:"auto"},speciesLabel(c)),el("span",{},t("size_"+c.size)+" × "+c.qty));
+      box.appendChild(row);
+    });
+    box.appendChild(el("p",{"class":"totals"},summaryFor(rows)));
+    Object.keys(fields).forEach(function(k){
+      if (!fields[k]) return;
+      const row=el("div",{"class":"review-row"});
+      if (k==="mixed") row.append(el("span",{},t("mix_boxes")),el("b",{},"✓"));
+      else row.append(el("span",{},t("f_"+k)),el("b",{dir:"auto"},fields[k]));
+      box.appendChild(row);
+    });
+    $("#sync-note").hidden=true;
+    reviewed=JSON.stringify([rows,fields]);
+    dialog.showModal();
+    dialog.scrollTop=0;
+    track("quote_review",{original:!!snapshot});
+  }
+  $("#order-form").addEventListener("submit",async function(e){
+    e.preventDefault();
+    await quotes.idle();
+    quotes.sync();
+    if (sending || dialog.open || $("#submit-btn").disabled || $("#submit-btn").hidden) return;
+    if (staged) {
+      $("#pending-action").hidden=false;
+      $("#resolve-add").focus();
+      track("quote_invalid");
+      return;
+    }
+    if (!pending.quote) clearReceipt("quote");
+    if (!validateQuote(this)) {track("quote_invalid");return;}
+    begin("quote");
+    const fields=readDetails(this);
+    const original=pending.quote?.key===JSON.stringify([fields,publicRows()]) &&
+      !differentList(pending.quote) ? pending.quote : null;
+    showReview(original?original.rows:cart,fields,original);
   });
 
-  // ---------- stock list request ----------
-  // A short form for buyers who want prices first: email + country, sent the same way as an order.
-  $("#quick").addEventListener("submit", function (e) {
+  $("#confirm").onclick = async function () {
+    await quotes.idle();
+    quotes.sync();
+    if (!dialog.open || sending) return;
+    dialog.close();
+    if (replay) {
+      const original=replay;
+      replay=null;
+      if (original===pending.quote) deliver("quote",original.fields,original,replayRows);
+      return;
+    }
+    var form = $("#order-form"), fields=readDetails(form);
+    if (!validateQuote(form)) return;
+    if (reviewed!==JSON.stringify([cart,fields])) {
+      $("#sync-note").hidden=false;
+      form.requestSubmit();
+      return;
+    }
+    deliver("quote",fields);
+  };
+
+  function stockDetails() {
+    var fields = $("#quick").elements;
+    return {email:fields.email.value.trim(), country:fields.country.value.trim(), phone:fields.phone.value.trim()};
+  }
+  $("#quick")?.addEventListener("submit", function(e) {
     e.preventDefault();
     var form = e.target;
-    var msg = $("#quick-msg");
-    msg.className = "form-msg";
-    msg.textContent = "";
-    if (!form.checkValidity()) { form.reportValidity(); return; }
-    if (form.botcheck.checked) return;
+    if (sending || form.elements.botcheck.checked) return;
+    validateText(form);
+    if (!form.reportValidity()) {track("stock_invalid");return;}
+    begin("stock");
+    deliver("stock",stockDetails());
+  });
 
-    var f = { email: form.email.value.trim(), country: form.country.value.trim(), phone: form.phone.value.trim() };
-    var ref = orderRef().replace("LC-", "LQ-");
-    var subject = "LAWNCAM stock list request " + ref + " (" + f.country + ")";
-    var text = [
-      "Stock list and price request " + ref,
-      "",
-      "Email: " + f.email,
-      "Phone/WhatsApp: " + (f.phone || "-"),
-      "Country: " + f.country,
-      "Website language: " + lang
-    ].join("\n");
-
-    if (!CFG.web3formsKey) { location.href = mailLink(subject, text); return; }
-
-    var btn = $("#quick-btn");
-    btn.disabled = true;
-    btn.textContent = t("sending");
-    sendForm(subject, ref, f.email, text).then(function () {
-      msg.textContent = t("quick_ok");
-      msg.classList.add("ok");
-      form.reset();
-      track("stock_list", { country: f.country });
-    }, function () {
-      msg.textContent = t("quick_err");
-      msg.classList.add("err");
-    }).then(function () {
-      btn.disabled = false;
-      btn.textContent = t("quick_send");
+  // Shipping sizes describe a request; they do not imply available inventory.
+  var profile = $("#profile");
+  function showSpecies(id) {
+    var species = SPECIES.find(function(s){return s.id===id;});
+    if (!species) return;
+    var image = $("#profile-image");
+    var variants=(window.LAWNCAM_VARIANTS||{})[species.photo];
+    var oldSource=image.parentElement.querySelector("source");
+    if(oldSource) oldSource.remove();
+    if(variants) image.insertAdjacentHTML("beforebegin",sourcesFor(species.photo,"(max-width: 480px) 95vw, 540px"));
+    image.src = commonsImg(species.photo,900);
+    image.alt = species.trade;
+    $("#profile-name").textContent=species.trade;
+    $("#profile-sci").textContent=species.name;
+    $("#profile-group").textContent=t("filter_"+species.group);
+    $("#profile-wa").dataset.species=id;
+    $("#profile-length").textContent=t("adult_size")+" · "+species.size;
+    var path=pages.detail(id), link=$("#profile-link");
+    link.hidden=!path;
+    if (path) link.href=pages.href(lang,path);
+    else link.removeAttribute("href");
+    bindGrades(id,$("#size-options"),$("#profile-add"));
+    setWhatsApp();
+    profile.showModal();
+    profile.scrollTop=0;
+    track("species_view",{species:id});
+  }
+  function bindGrades(id,options,add) {
+    var isDetail=options.id==="detail-options";
+    const gradesInCart=cart.filter(c=>c.id===id && c.size);
+    // A selection for an additional size is independent of the first cart row.
+    // Invalidate it when another page changes the sizes, not the quantities.
+    const shape=JSON.stringify(gradesInCart.map(row=>[row.uid,row.size]));
+    const choices=tabState("grade_choices")||{};
+    options.dataset.species=id;
+    var selected = "";
+    if (!options.children.length) sizes.forEach(function(k){
+      options.appendChild(el("button",{type:"button","aria-pressed":"false"},t("size_"+k)));
     });
+    delete options.dataset.grade;
+    add.disabled = true;
+    if (isDetail) Array.from(options.children).forEach(n=>n.setAttribute("aria-pressed","false"));
+    add.textContent = t("choose");
+    sizes.forEach(function(size,i){
+      var button=options.children[i];
+      button.setAttribute("aria-pressed","false");
+      button.textContent=t("size_"+size);
+      button.onclick=()=>selectSize(size,button,true);
+    });
+    function selectSize(size,button,manual) {
+      selected=size;
+      if (isDetail) {
+        if (manual) {
+          choices[id]={size,shape};
+          tabState("grade_choices",choices);
+        }
+        var grades=tabState("grades")||{};
+        grades[id]=size;
+        tabState("grades",grades);
+        if (!staged) {
+          $("#add-species").value=id;
+          $("#add-other").hidden=true;
+        }
+        refreshSelection();
+      }
+      options.dataset.grade=size;
+      setWhatsApp();
+      Array.from(options.children).forEach(function(node){node.setAttribute("aria-pressed",String(node===button));});
+      add.textContent=t(cart.some(function(c){return c.id===id && c.size===size;})?"added":"add_to_order");
+      add.disabled=false;
+    }
+    if (isDetail && choices[id] && choices[id].shape!==shape) {
+      delete choices[id];
+      tabState("grade_choices",choices);
+    }
+    const last=(tabState("grades")||{})[id];
+    const explicit=isDetail && choices[id]?.size;
+    const prefer=explicit || (gradesInCart.length===1?gradesInCart[0].size:
+      (!gradesInCart.length && isDetail?last:""));
+    if (gradesInCart.length>1 && isDetail && !explicit) {
+      var history=tabState("grades")||{};
+      delete history[id];
+      tabState("grades",history);
+      refreshSelection();
+    }
+    const restored=sizes.indexOf(prefer);
+    if (restored>=0) selectSize(prefer,options.children[restored],false);
+    else setWhatsApp();
+    add.onclick=function(){
+      if (!selected || sending) return;
+      var target=cart.find(function(c){return c.id===id && c.size===selected;});
+      if (target) track("quote_view",{source:"size"});
+      if (!target) {
+        target=cart.find(function(c){return c.id===id && !c.size;});
+        if (!target) {
+          target={id:id,custom:"",size:selected,qty:null};
+          cart.push(target);
+          track("quote_add",{species:id});
+        }
+        target.size=selected;
+        if (staged?.id===id) unstage();
+        // Assign a stable row ID before binding a new selection to this list.
+        saveCart();
+        syncGrade(id);
+        renderCart();
+        renderFish();
+      }
+      if (profile.open) profile.close();
+      refreshGradeAction();
+      var field=$("#cart-body").children[cart.indexOf(target)].querySelector("input");
+      field.focus({preventScroll:true});
+      field.scrollIntoView({block:"center"});
+    };
+  }
+  // Synchronize the grade when the list changes. With several sizes the buyer
+  // chooses explicitly before asking about an individual grade.
+  function syncGrade(id) {
+    if (id==="other") return;
+    const grades=tabState("grades")||{};
+    const rows=cart.filter(row=>row.id===id && row.size);
+    if (rows.length===1) grades[id]=rows[0].size;
+    else if (rows.length>1) delete grades[id];
+    tabState("grades",grades);
+    if (currentFish()?.id===id && $("#detail-options")?.dataset.species===id) {
+      bindGrades(id,$("#detail-options"),$("#detail-add"));
+      refreshSelection();
+    }
+    if (profile?.open && $("#size-options").dataset.species===id) {
+      bindGrades(id,$("#size-options"),$("#profile-add"));
+    }
+    setWhatsApp();
+  }
+  function refreshGradeAction() {
+    var active=$('#detail-options button[aria-pressed="true"]');
+    if (active) {
+      var size=sizes[Array.from(active.parentNode.children).indexOf(active)];
+      $("#detail-add").textContent=t(cart.some(c=>c.id===currentFish()?.id && c.size===size)?"added":"add_to_order");
+    }
+  }
+  document.addEventListener("click",function(e){
+    var button=e.target.closest("[data-profile]");
+    if (button) showSpecies(button.dataset.profile);
+  });
+  document.querySelectorAll(".dismiss").forEach(function(btn){
+    btn.onclick=function(){btn.closest("dialog").close();};
+  });
+  document.querySelectorAll(".privacy-open").forEach(function(btn){
+    btn.onclick=function(){$("#privacy").showModal();};
+  });
+  $("#clear-local").onclick=function(){
+    if (sending || !window.confirm(t("clear")+"?")) return;
+    cart=[];
+    saveCart();
+    renderCart();
+    renderFish();
+    ["stock","quote"].forEach(function(type){
+      forgetReceipt(type);
+      var form=channel(type).form;
+      if (!form) {
+        draft({id:"quick"},"clear");
+        keepPending(type,null);
+        return;
+      }
+      form.reset();
+      Array.from(form.elements).forEach(function(input){if(input.setCustomValidity) input.setCustomValidity("");});
+      draft(form,"clear");
+      keepPending(type,null);
+      clearReceipt(type);
+    });
+    $("#add-other").hidden=true;
+    $("#review-body").replaceChildren();
+    clearSelections();
+    unstage();
+    gate.clear();
+    started={};
+    tabState("catalog",null);
+    if ($("#fish-search")) { $("#fish-search").value=""; setFilter("all"); }
+    renderSpeciesSelect();
+    $("#sync-note").hidden=true;
+    tabState("metrics",null);
+    $("#privacy").close();
+  };
+  document.querySelectorAll("[data-scene]").forEach(function(btn){
+    btn.onclick=function(){
+      document.querySelectorAll("[data-scene]").forEach(function(tab){
+        tab.setAttribute("aria-expanded",String(tab===btn));
+        tab.nextElementSibling.hidden=tab!==btn;
+        $("#scene-"+tab.dataset.scene).hidden=tab!==btn;
+      });
+      track("handling_view",{scene:btn.dataset.scene});
+    };
+  });
+  document.querySelectorAll(".questions details").forEach(function(node){
+    node.ontoggle=function(){if(node.open)track("faq_open",{topic:node.querySelector("summary").dataset.i18n});};
   });
 
   // ---------- contact ----------
+  function updateFreight() {
+    const button=$("#air-list"), sheet=$("#freight-review");
+    if (sheet.open) sheet.close();
+    if (!button) return;
+    button.hidden=!WA || !cart.length || !cart.every(row=>row.size && isQty(row.qty));
+    button.onclick=function(){
+      if (quotes.sync() || sending || button.hidden) return;
+      const airport=$("#order-form").elements.airport.value.trim();
+      const lines=[t("air_intro")];
+      if (airport) lines.push(t("f_airport")+" · "+airport);
+      for (const row of cart) lines.push(speciesLabel(row)+" · "+t("size_"+row.size)+" × "+row.qty);
+      lines.push(summaryFor(cart));
+      if ($("#order-form").elements.mixed.checked) lines.push(t("mix_boxes"));
+      const message=lines.join("\n");
+      const link=$("#freight-send");
+      $("#freight-body").textContent=message;
+      link.href=CFG.preview?"#preview":waLink(message);
+      if (CFG.preview) {link.dataset.sample=message;link.removeAttribute("target");}
+      sheet.showModal();
+      track("freight_review");
+    };
+  }
+  $("#freight-edit").onclick=function(){$("#freight-review").close();jumpTo("order-form");};
+  $("#freight-review").onclose=function(){
+    $("#freight-body").textContent="";
+    $("#freight-send").removeAttribute("href");
+    delete $("#freight-send").dataset.sample;
+  };
+  function setWhatsApp() {
+    document.querySelectorAll(".c-whatsapp,#quick-wa,#wa-float,#footer-whatsapp,[data-chat]").forEach(function(link){
+      if (link.id!=="wa-float") link.hidden=!WA;
+      if (!WA) return;
+      var modal=link.id==="profile-wa";
+      var fish=modal?SPECIES.find(s=>s.id===link.dataset.species):currentFish();
+      var topic=link.id==="quick-wa"?"stock":link.dataset.chat ||
+        (fish?"fish":route==="/shipping/"?"air":"stock");
+      var grade=$(modal?"#size-options":"#detail-options")?.dataset.grade;
+      var text=t("wa_text");
+      if (topic==="fish" && fish) {
+        text=t("wa_fish").replace("{fish}",fish.trade+" ("+fish.name+")"+(grade?" · "+t("size_"+grade):""));
+      } else if (topic==="air" || topic==="issue") text=t("wa_"+topic);
+      link.dataset.topic=topic;
+      if (CFG.preview) {
+        link.dataset.sample=text;
+        link.href="#preview";
+        link.removeAttribute("target");
+      } else link.href=waLink(text);
+    });
+  }
   function renderContact() {
     var list = $("#contact-list");
     list.innerHTML = "";
     var add = function (key, icon, val, href) {
       if (!val) return;
       var item = el(href ? "a" : "div", { "class": "c-item" });
+      if(key==="c_whatsapp") item.classList.add("c-whatsapp");
       if (href) item.setAttribute("href", href);
       item.innerHTML = '<span class="c-ico"><svg class="ico" aria-hidden="true"><use href="#' + icon + '"></use></svg></span>';
       item.appendChild(el("span", { "class": "c-label", "data-i18n": key }, t(key)));
@@ -345,15 +1230,8 @@
     if (CFG.email) { fe.textContent = CFG.email; fe.href = "mailto:" + CFG.email; }
     $("#footer-address").textContent = CFG.address || "";
 
-    // WhatsApp and phone links appear only when config.js has the numbers
-    ["#wa-float", "#quick-wa"].forEach(function (sel) {
-      var n = $(sel);
-      n.hidden = !WA;
-      if (WA) n.href = waLink(t("wa_text"));
-    });
     var fw = $("#footer-whatsapp");
-    fw.hidden = !WA;
-    if (WA) { fw.textContent = "WhatsApp +" + WA; fw.href = waLink(t("wa_text")); }
+    if (WA) fw.textContent="WhatsApp +" + WA;
     var fp = $("#footer-phone");
     fp.hidden = !CFG.phone;
     if (CFG.phone) { fp.textContent = CFG.phone; fp.href = "tel:" + CFG.phone.replace(/\s/g, ""); }
@@ -364,13 +1242,6 @@
     document.querySelectorAll("img[data-photo]").forEach(function (img) {
       if (!img.getAttribute("src")) img.src = commonsImg(img.dataset.photo, +img.dataset.width || 900);
     });
-  }
-
-  function fillMarquee() {
-    var track = $("#marquee");
-    if (track.children.length) return;
-    var html = SPECIES.map(function (s) { return "<span><i>" + s.name + "</i></span>"; }).join("");
-    track.innerHTML = html + html;
   }
 
   function watchHeader() {
@@ -390,24 +1261,256 @@
   }
 
   // ---------- init ----------
-  try { cart = JSON.parse(store("lawncam_cart") || "[]"); } catch (e) { cart = []; }
+  var reviewed="";
+  function validRow(c) {
+    if (!c || !(SPECIES.some(s=>s.id===c.id) ||
+        (c.id==="other" && typeof c.custom==="string" && c.custom.trim()))) return false;
+    if (!sizes.includes(c.size)) c.size="";
+    if (!isQty(c.qty)) c.qty=null;
+    return true;
+  }
+  function conflict(local,remote) {
+    var describe=row=>row ? speciesLabel(row)+" · "+t(row.size?"size_"+row.size:"choose")+" × "+(row.qty||"—") : t("removed");
+    return window.confirm(t("conflict").replace("{a}",()=>describe(local)).replace("{b}",()=>describe(remote)));
+  }
+  function onCartChange(rows) {
+    var field=document.activeElement, tr=field?.closest("#cart-body tr");
+    var focusId=tr?.dataset.uid;
+    var oldIndex=tr ? Array.from(tr.parentNode.children).indexOf(tr) : -1;
+    const touched=new Set(cart.concat(rows).map(c=>c.id));
+    const old=cart;
+    cart=rows;
+    for (const id of touched) {
+      const grades=list=>list.filter(c=>c.id===id).map(c=>c.size).join("|");
+      if (grades(old)!==grades(cart)) syncGrade(id);
+    }
+    if (dialog.open && !replay) {dialog.close();reviewed="";}
+    if (!sending) {
+      const completed=!cart.length && $("#form-msg").classList.contains("ok");
+      if (!pending.quote && !completed) clearReceipt("quote");
+      $("#sync-note").hidden=completed;
+    }
+    renderCart();
+    renderFish();
+    if (focusId) {
+      var index=rows.findIndex(r=>r.uid===focusId);
+      var next=$("#cart-body").children[index<0?oldIndex:index];
+      if (next) next.querySelector(field.tagName==="SELECT"?"select":"input").focus({preventScroll:true});
+    }
+  }
+  var quotes=window.createQuoteStore(same,validRow,onCartChange,conflict,storageWarning);
+  function loadCart() {cart=quotes.load();}
+  loadCart();
+  // A page restored from back/forward cache may predate an enquiry on another page.
+  window.addEventListener("pageshow",function(e){
+    if (!e.persisted || sending) return;
+    if (profile.open) profile.close();
+    if (dialog.open) dialog.close();
+    loadCart();
+    staged=tabState("adding");
+    if (currentFish()) syncGrade(currentFish().id);
+    pending={};
+    ["stock","quote"].forEach(function(type){
+      var form=channel(type).form;
+      if (!form) return;
+      form.reset();
+      clearReceipt(type);
+      draft(form,"restore");
+    });
+    $("#add-other").hidden=true;
+    renderCart();
+    renderFish();
+    renderSpeciesSelect();
+    resume();
+  });
   var langSel = $("#lang");
   LANGS.forEach(function (l) { langSel.appendChild(el("option", { value: l.code }, l.label)); });
-  langSel.onchange = function () { location.href = langPath(langSel.value) + location.hash; };
+
 
   fillPhotos();
-  fillMarquee();
   watchHeader();
   reveal();
   $("#year").textContent = new Date().getFullYear();
 
   var menuBtn = $(".menu-btn");
+  function menu(open) {
+    document.body.classList.toggle("menu-open",open);
+    menuBtn.setAttribute("aria-expanded",String(open));
+  }
   menuBtn.onclick = function () {
-    var open = document.body.classList.toggle("menu-open");
-    $("#topbar").classList.toggle("scrolled", open || window.scrollY > 30);
-    menuBtn.setAttribute("aria-expanded", open);
+    var opening = !document.body.classList.contains("menu-open");
+    menu(opening);
+    if (opening) $(".nav a").focus();
   };
-  document.querySelectorAll(".nav a").forEach(function (a) { a.addEventListener("click", function () { document.body.classList.remove("menu-open"); }); });
+  document.addEventListener("click", function (e) {
+    if (!e.target.closest(".menu-btn")) menu(false);
+  });
+  document.addEventListener("keydown",function(e) {
+    if (e.key==="Escape" && document.body.classList.contains("menu-open")) {
+      menu(false); menuBtn.focus();
+    }
+  });
+  document.addEventListener("focusin",function(e) {
+    if (!e.target.closest(".nav,.menu-btn")) menu(false);
+  });
+  window.matchMedia("(max-width: 1150px)").addEventListener("change",function(){ menu(false); });
 
-  applyLang(pickLang());
+  var portraits = ["lombardoi","eurekared","fryeri","demasoni"].map(function(id){
+    return SPECIES.find(function(s){return s.id===id;});
+  });
+  var current = 0;
+  function portrait(step) {
+    current = (current+step+portraits.length)%portraits.length;
+    var s = portraits[current];
+    var photo = $(".hero-img");
+    var source = $(".hero-photo source");
+    var versions = (window.LAWNCAM_VARIANTS||{})[s.photo];
+    if (source) source.srcset=versions ? versions.map(function(x){return x[1]+" "+x[0]+"w";}).join(", ") : "";
+    if (photo.dataset.photo!==s.photo || !photo.getAttribute("src")) photo.src = commonsImg(s.photo,900);
+    photo.dataset.photo = s.photo;
+    photo.alt = s.trade;
+    $(".portrait b").textContent = s.trade;
+    $(".portrait i").textContent = s.name;
+    $("#prev-fish").setAttribute("aria-label",portraits[(current+portraits.length-1)%portraits.length].trade);
+    $("#next-fish").setAttribute("aria-label",portraits[(current+1)%portraits.length].trade);
+  }
+  if ($("#prev-fish")) {
+    $("#prev-fish").onclick = function(){ portrait(-1); };
+    $("#next-fish").onclick = function(){ portrait(1); };
+    portrait(0);
+  }
+
+  // Keep the floating contact away from inputs, receipts and the catalogue.
+  function updateContact() {
+    if (!$("#export") || $("#export").hidden) {$("#wa-float").hidden=true;return;}
+    var about = $("#export").getBoundingClientRect();
+    var order = $("#faq").getBoundingClientRect();
+    $("#wa-float").hidden = !WA || !(about.top < innerHeight-100 && order.top>innerHeight);
+  }
+  window.addEventListener("scroll",updateContact,{passive:true});
+  window.addEventListener("resize",updateContact);
+
+  // Contact fields stay in this tab and survive reloads until cleared or sent.
+  function draft(form, mode) {
+    if (!form) return;
+    var k = "lawncam_draft_"+form.id;
+    try {
+      if (mode==="clear") { sessionStorage.removeItem(k); return; }
+      var data = JSON.parse(sessionStorage.getItem(k)||"{}");
+      if (mode==="save") data = {};
+      Array.from(form.elements).forEach(function(input){
+        if (!input.name || input.name==="botcheck") return;
+        if (input.type==="checkbox") {
+          if (mode==="save") data[input.name]=input.checked;
+          else input.checked=!!data[input.name];
+        } else if (mode==="save") data[input.name] = input.value;
+        else if (data[input.name]) input.value = data[input.name];
+      });
+      if (mode==="save") sessionStorage.setItem(k,JSON.stringify(data));
+    } catch(e) { storageWarning(); }
+  }
+  function switchLanguage(code) {
+    if (sending || !isLang(code) || lang===code) return;
+    if (CFG.standalone) {
+      var toast = $(".preview-toast");
+      if (toast) toast.hidden = true;
+      clearReceipt("stock"); clearReceipt("quote");
+      var id=previewPath().id;
+      history.replaceState(null,"",pages.href(code,route)+(id?"#"+id:""));
+      applyLang(code);
+      resume();
+      updateContact();
+      return;
+    }
+    draft($("#order-form"),"save");
+    draft($("#quick"),"save");
+    var anchor=location.hash;
+    var catalog=$("#fish");
+    if (catalog && catalog.getBoundingClientRect().top<innerHeight && catalog.getBoundingClientRect().bottom>100 &&
+        ($("#fish-search").value || filter!=="all")) anchor="#fish";
+    location.href = langPath(code)+anchor;
+  }
+  langSel.onchange = function(){ switchLanguage(this.value); };
+  document.querySelectorAll(".f-langs a").forEach(function (a) {
+    a.onclick = function (e) { e.preventDefault(); switchLanguage(a.hreflang); };
+  });
+  document.addEventListener("click",function(e){
+    if (e.target.closest('a[href="#quick"],a[data-go="/stock-list/"],#catalog-stock,.fish-stock')) track("stock_open");
+    const link=e.target.closest('a[href="#order"],a[href="#order-form"]');
+    if (link) track("quote_view",{source:link.classList.contains("basket")?"basket":link.closest("header")?"header":"page"});
+  });
+
+  ["#quick","#order-form"].forEach(function(selector){
+    var form = $(selector);
+    if (!form) return;
+    draft(form,"restore");
+    validateText(form);
+    const type=selector==="#quick"?"stock":"quote";
+    form.addEventListener("input",function(){ begin(type); });
+    form.addEventListener("input",function(e) {
+      if (e.target.name && e.target.name!=="botcheck") {
+        draft(form,"save");
+        if(e.target.type==="email") e.target.setCustomValidity("");
+        clearReceipt(selector==="#quick"?"stock":"quote");
+      }
+      if (e.target.name && e.target.required && e.target.type==="text") {
+        e.target.setCustomValidity(e.target.value.trim() ? "" : t("required"));
+      }
+    });
+  });
+  document.addEventListener("click", function(e) {
+    var link=e.target.closest("a[data-topic],#stock-wa,#order-wa");
+    if (link) track("whatsapp_click",{topic:link.dataset.topic||"retry"});
+  });
+  function resume() {
+    ["quote","stock"].forEach(function(type){
+      var prev=pending[type];
+      try { prev=prev||JSON.parse(sessionStorage.getItem(pendingKey(type))); } catch(e) {}
+      if (!prev || !prev.ref || !prev.text) {showReceipt(type);return;}
+      var ui=channel(type);
+      if (!ui.form) return;
+      var fields=type==="stock"?stockDetails():readDetails(ui.form);
+      if (!prev.key) return;
+      let source;
+      try {source=JSON.parse(prev.key);} catch(_){return;}
+      if (!prev.fields) prev.fields=source[0];
+      if (!prev.rows) prev.rows=source[1]||[];
+      if (JSON.stringify(prev.fields)===JSON.stringify(fields)) {
+        pending[type]=prev;
+        receipt(type,prev,false);
+      }
+    });
+    checkPending();
+  }
+  var prebuilt = $("#fish-grid");
+  if(prebuilt && prebuilt.children.length) {
+    prebuilt.dataset.scope=route==="/"?"featured":"all";
+    prebuilt.dataset.query="";
+    prebuilt.dataset.lang=document.documentElement.lang;
+    prebuilt.dataset.group="all";
+    observeThumbnails();
+  }
+  if (CFG.standalone) {
+    var start=previewPath();
+    route=start.route;
+    window.addEventListener("hashchange",previewNavigate);
+    document.addEventListener("click",function(e){
+      var a=e.target.closest('a[href^="#"]');
+      if (!a || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      var href=a.getAttribute("href");
+      if (href==="#preview") return;
+      if (href.startsWith("#/")) {
+        if (href===location.hash) previewNavigate();
+        return;
+      }
+      e.preventDefault();
+      history.pushState(null,"",pages.href(lang,route)+href);
+      jumpTo(href.slice(1));
+    });
+    applyLang(start.code);
+    if (start.id) document.fonts.ready.then(function(){jumpTo(start.id);});
+  } else applyLang(pickLang());
+  document.documentElement.classList.add("ready","js");
+  resume();
+  updateContact();
 })();

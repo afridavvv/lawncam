@@ -1,4 +1,4 @@
-// Builds the published site into a folder: one pre-rendered page per language
+// Builds the published site into a folder: one pre-rendered page per route and language
 // (English at /, others at /zh/, /fr/ ...), plus sitemap.xml and robots.txt, so search engines
 // can index every language. Usage: node tools/build.js _site
 const fs = require("fs");
@@ -11,7 +11,7 @@ const SITE = "https://www.lawncammw.com";
 
 const ctx = { window: {} };
 vm.createContext(ctx);
-for (const f of ["config.js", "assets/i18n.js", "assets/species.js", "assets/photos/manifest.js"]) {
+for (const f of ["config.js", "assets/i18n.js", "assets/species.js", "assets/photos/manifest.js", "assets/photos/variants.js", "assets/pages.js"]) {
   const p = path.join(ROOT, f);
   if (fs.existsSync(p)) vm.runInContext(fs.readFileSync(p, "utf8"), ctx);
 }
@@ -20,11 +20,12 @@ const LOCAL = ctx.window.LAWNCAM_LOCAL_PHOTOS || {};
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const LOCALE = { en: "en_US", zh: "zh_CN", fr: "fr_FR", pt: "pt_PT", es: "es_ES", de: "de_DE", ru: "ru_RU", ar: "ar_AR" };
-const urlFor = (code) => SITE + (code === "en" ? "/" : "/" + code + "/");
+const pages = ctx.window.LAWNCAM_PAGES;
 const photo = (file, width) => (LOCAL[file] ? LOCAL[file].src : ctx.window.commonsImg(file, width));
 const absolute = (src) => (src.startsWith("/") ? SITE + src : src);
 
-function seoHead(code, t) {
+function seoHead(code, t, route) {
+  const urlFor = (lang) => SITE + pages.url(lang,route);
   const alts = LANGS.map((l) => `  <link rel="alternate" hreflang="${l.code}" href="${urlFor(l.code)}">`);
   alts.push(`  <link rel="alternate" hreflang="x-default" href="${urlFor("en")}">`);
   const org = {
@@ -47,6 +48,11 @@ function seoHead(code, t) {
     org.contactPoint = { "@type": "ContactPoint", contactType: "sales", telephone: tel };
     if (org.email) org.contactPoint.email = org.email;
   }
+  const crumbs = [{name:"LAWNCAM",item:SITE+pages.url(code,"/")}];
+  if (t.fish) crumbs.push({name:t.eb_fish, item:SITE+pages.url(code,"/stock-list/")});
+  if (t.label) crumbs.push({name:t.label, item:urlFor(code)});
+  const breadcrumb = {"@context":"https://schema.org","@type":"BreadcrumbList",
+    itemListElement:crumbs.map((crumb,i)=>({"@type":"ListItem", position:i+1, ...crumb}))};
   return [
     `  <link rel="canonical" href="${urlFor(code)}">`,
     ...alts,
@@ -55,9 +61,10 @@ function seoHead(code, t) {
     `  <meta property="og:title" content="${esc(t.title)}">`,
     `  <meta property="og:description" content="${esc(t.meta_desc)}">`,
     `  <meta property="og:url" content="${urlFor(code)}">`,
-    `  <meta property="og:image" content="${esc(absolute(photo(ctx.window.LAWNCAM_PHOTOS.hero, 1600)))}">`,
+    `  <meta property="og:image" content="${esc(absolute(photo(t.image, 1600)))}">`,
     `  <meta property="og:locale" content="${LOCALE[code] || code}">`,
     `  <script type="application/ld+json">${JSON.stringify(org)}</script>`,
+    ...(route==="/" ? [] : [`  <script type="application/ld+json">${JSON.stringify(breadcrumb)}</script>`]),
   ].join("\n");
 }
 
@@ -75,48 +82,106 @@ function analyticsHead() {
   return out.join("\n");
 }
 
-const fishCards = (t) => SPECIES.map((s) => ctx.window.fishCardHTML(s, t, false)).join("\n");
-const marquee = () => { const h = SPECIES.map((s) => `<span><i>${esc(s.name)}</i></span>`).join(""); return h + h; };
+const fishCards = (t, code, route) => (route==="/"?pages.highlights():SPECIES).map((s) => ctx.window.fishCardHTML(s, t, false, code)).join("\n");
 
-function render(code) {
+function render(code, route) {
   const t = Object.assign({}, I18N.en, I18N[code]);
+  const page = pages.page(route,t);
+  Object.assign(t,page);
   const info = LANGS.find((l) => l.code === code);
   let html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
-  html = html.replace('<html lang="en" dir="ltr">', `<html lang="${code}" dir="${info.rtl ? "rtl" : "ltr"}">`);
-  html = html.replace("  <!--SEO-->", [seoHead(code, t), analyticsHead()].filter(Boolean).join("\n"));
+  html = html.replace('<html lang="en" dir="ltr">', `<html data-route="${route}" lang="${code}" dir="${info.rtl ? "rtl" : "ltr"}">`);
+  html = html.replace(/    <(?:section|div) data-views="([^"]+)"[\s\S]*?    <!--end-view-->\n/g,
+    (block, views) => views.split(" ").includes(page.type) ? block.replace("    <!--end-view-->\n","") : "");
+  html = html.replace('<div id="landing"></div>', '<div id="landing">'+pages.render(code,route,t)+'</div>');
+  html = html.replace(/<a [^>]*>/g, tag => {
+    const locale=tag.match(/hreflang="(\w+)"/);
+    const target=tag.match(/data-go="([^"]+)"/);
+    const anchor=tag.match(/href="(#[\w-]+)"/);
+    const dest=locale ? pages.url(locale[1],route) : target ? pages.url(code,target[1])
+      : anchor ? pages.anchor(code,page.type,anchor[1]) : null;
+    return dest ? tag.replace(/href="[^"]*"/, 'href="'+dest+'"') : tag;
+  });
+  html = html.replace('/assets/i18n.js','/assets/locales/'+code+'.js');
+  html = html.replace(/<img class="(logo-mark|logo-text)"[^>]+>/g, (image,name)=>
+    '<picture class="brand-file"><source type="image/webp" srcset="/assets/'+name+'.webp">'+image+'</picture>');
+  html = html.replace("  <!--SEO-->", [seoHead(code, t, route), analyticsHead()].filter(Boolean).join("\n"));
+  if (code==="zh" || code==="ar") html=html.replace(/  <link rel="preload" href="[^"]*playfair[^"]*".*\n/,"");
+  if (route==="/") html=html.replace('data-i18n="filter_all"','data-i18n="short_featured"').replace('id="catalog-title" data-i18n="fish_title"', 'id="catalog-title" data-i18n="featured"');
+  if (route==="/stock-list/") html=html.replace('id="catalog-stock" href="/stock-list/"','id="catalog-stock" href="#quick"');
+  else html=html.replace('id="catalog-stock" href="/stock-list/"','id="catalog-stock" href="'+pages.url(code,"/stock-list/")+'"');
+  html=html.replace('id="catalog-all" href="/stock-list/#fish"', 'id="catalog-all" href="'+pages.url(code,"/stock-list/#fish")+'"');
   // fill text of every data-i18n element (they contain plain text only)
   html = html.replace(/(<(\w+)[^>]*\sdata-i18n="(\w+)"[^>]*>)[^<]*(<\/\2>)/g, (m, open, tag, key, close) => open + esc(t[key] || "") + close);
   // fill translated attributes
-  html = html.replace(/<[^>]*data-i18n-attr="(\w+):(\w+)"[^>]*>/g, (tagText, attr, key) => {
+  html = html.replace(/<[^>]*data-i18n-attr="([\w-]+):(\w+)"[^>]*>/g, (tagText, attr, key) => {
     const cleaned = tagText.replace(new RegExp(`\\s${attr}="[^"]*"`), "");
     return cleaned.replace(/\s*\/?>$/, (end) => ` ${attr}="${esc(t[key] || "")}"${end}`);
   });
   // photos referenced as data-photo="<Commons file>" get their local (or Commons) URL
-  html = html.replace(/<img([^>]*?) data-photo="([^"]+)"(?: data-width="(\d+)")?/g, (m, before, file, w) => `<img${before} data-photo="${file}" src="${esc(photo(file, +w || 900))}"`);
-  html = html.replace('<div class="marquee-track" id="marquee"></div>', `<div class="marquee-track" id="marquee">${marquee()}</div>`);
+  html = html.replace(/<img([^>]*?) data-photo="([^"]+)"(?: data-width="(\d+)")?([^>]*)>/g, (m, before, file, w, rest) => {
+    const isHero = before.includes("hero-img");
+    const sizes = isHero ? "(max-width:760px) 100vw, 77vw" : "(max-width:760px) 92vw, 540px";
+    return `<picture class="${isHero ? "hero-photo" : "about-photo"}">${ctx.window.sourcesFor(file,sizes)}<img${before} data-photo="${file}" src="${esc(photo(file,+w || 900))}"${rest}></picture>`;
+  });
+  html = html.replaceAll('<a class="backup-address" href="#contact"></a>',
+    `<a class="backup-address" href="mailto:${esc(CFG.email)}">${esc(CFG.email)}</a>`);
   if (CFG.email) html = html.replace('<a id="footer-email" dir="ltr" href="#contact"></a>', `<a id="footer-email" dir="ltr" href="mailto:${esc(CFG.email)}">${esc(CFG.email)}</a>`);
   html = html.replace('<span id="footer-address"></span>', `<span id="footer-address">${esc(CFG.address || "")}</span>`);
-  html = html.replace('<div class="grid" id="fish-grid"></div>', `<div class="grid" id="fish-grid">\n${fishCards(t)}\n</div>`);
-  const dir = code === "en" ? OUT : path.join(OUT, code);
+  html = html.replace('<div class="grid" id="fish-grid"></div>', `<div class="grid" id="fish-grid">\n${fishCards(t,code,route)}\n</div>`);
+  const dir = path.join(OUT, pages.url(code,route));
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, "index.html"), html);
 }
 
+// Reject a stale output tree before writing anything. Never remove old user files.
+const expected=new Set(pages.routes.flatMap(route=>LANGS.map(l=>pages.url(l.code,route))));
+function checkExisting(dir) {
+  for (const entry of fs.readdirSync(dir,{withFileTypes:true})) {
+    if (entry.isDirectory()) checkExisting(path.join(dir,entry.name));
+    if (entry.isFile() && entry.name==="index.html") {
+      const route="/"+path.relative(OUT,dir).split(path.sep).filter(Boolean).map(x=>x+"/").join("");
+      if (!expected.has(route)) throw Error("Unexpected old route "+route+". Build into a new empty directory.");
+    }
+  }
+}
+if (fs.existsSync(OUT)) checkExisting(OUT);
 fs.mkdirSync(OUT, { recursive: true });
 fs.copyFileSync(path.join(ROOT, "config.js"), path.join(OUT, "config.js"));
 const credits = fs.readFileSync(path.join(ROOT, "credits.html"), "utf8");
 fs.writeFileSync(path.join(OUT, "credits.html"), analyticsHead() ? credits.replace("</head>", analyticsHead() + "\n</head>") : credits);
 fs.cpSync(path.join(ROOT, "assets"), path.join(OUT, "assets"), { recursive: true });
-LANGS.forEach((l) => render(l.code));
-
-const today = new Date().toISOString().slice(0, 10);
-const links = LANGS.map((l) => `    <xhtml:link rel="alternate" hreflang="${l.code}" href="${urlFor(l.code)}"/>`).join("\n");
+// Keep static pages light. Ship the current language and the small cross-language
+// category index. The portable preview still loads the complete dictionary.
+const localeDir=path.join(OUT,"assets","locales");
+fs.mkdirSync(localeDir,{recursive:true});
+for (const {code} of LANGS) {
+  const catalog=I18N[code];
+  for (const [key,english] of Object.entries(I18N.en)) {
+    const vars=s=>(s.match(/\{\w+\}/g)||[]).sort().join(" ");
+    if (!catalog[key] || vars(english)!==vars(catalog[key])) throw Error("Missing translation or placeholder: "+code+"/"+key);
+  }
+  fs.writeFileSync(path.join(localeDir,code+".js"),
+    "window.LAWNCAM_LANGS="+JSON.stringify(LANGS)+";\n"+
+    "window.LAWNCAM_GROUPS="+JSON.stringify(pages.groups)+";\n"+
+    "window.LAWNCAM_I18N="+JSON.stringify({[code]:catalog})+";\n");
+}
+const entries = [];
+for (const route of pages.routes) {
+  const localized = code => SITE+pages.url(code,route);
+  const links = [...LANGS.map(l=>l.code), "x-default"].map(code =>
+    `    <xhtml:link rel="alternate" hreflang="${code}" href="${localized(code==="x-default"?"en":code)}"/>`).join("\n");
+  for (const {code} of LANGS) {
+    render(code,route);
+    entries.push(`  <url>\n    <loc>${localized(code)}</loc>\n${links}\n  </url>`);
+  }
+}
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
-${LANGS.map((l) => `  <url>\n    <loc>${urlFor(l.code)}</loc>\n    <lastmod>${today}</lastmod>\n${links}\n    <xhtml:link rel="alternate" hreflang="x-default" href="${urlFor("en")}"/>\n  </url>`).join("\n")}
+${entries.join("\n")}
 </urlset>
 `;
 fs.writeFileSync(path.join(OUT, "sitemap.xml"), sitemap);
 fs.writeFileSync(path.join(OUT, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
 fs.writeFileSync(path.join(OUT, ".nojekyll"), "");
-console.log(`built ${LANGS.length} language pages into ${OUT}`);
+console.log(`built ${entries.length} localized pages into ${OUT}`);

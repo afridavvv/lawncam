@@ -1,0 +1,109 @@
+"""Check generated HTML, localized links and sitemap without making HTTP requests."""
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import urljoin, urlsplit
+from xml.etree import ElementTree
+import json
+import re
+import sys
+
+
+SITE = "https://www.lawncammw.com"
+LANGS = "en zh fr pt es de ru ar".split()
+ROUTES = ["/", "/stock-list/", "/shipping/", "/fish/demasoni/", "/fish/eurekared/", "/fish/fryeri/"]
+
+
+def address(code, route):
+    return SITE + ("" if code == "en" else "/" + code) + route
+
+
+class Page(HTMLParser):
+    def __init__(self, html):
+        super().__init__()
+        self.tags = []
+        self.feed(html)
+        self.close()
+
+    def handle_starttag(self, tag, attrs):
+        self.tags.append((tag, dict(attrs)))
+
+    def get(self, name):
+        return [attrs for tag, attrs in self.tags if tag == name]
+
+
+def check(folder):
+    # Include deferred assets, even when the first screen does not request them.
+    assets = folder / "assets"
+    variants = (assets / "photos/variants.js").read_text(encoding="utf-8")
+    images = json.loads(variants.split("=", 1)[1].strip().rstrip(";"))
+    for key, versions in images.items():
+        assert versions and all((folder / src.lstrip("/")).is_file() for _, src in versions), key
+    fonts = (assets / "fonts/fonts.css").read_text(encoding="utf-8")
+    for src in re.findall(r"url\((/[^)]+)\)", fonts):
+        assert (folder / src.lstrip("/")).is_file(), src
+    entries = ElementTree.parse(folder / "sitemap.xml").getroot()
+    items = {node.findtext("{*}loc"): node for node in entries.findall("{*}url")}
+    assert len(items) == len(entries) == len(LANGS) * len(ROUTES)
+    files = {SITE + "/" + file.relative_to(folder).as_posix()[:-len("index.html")]
+             for file in folder.rglob("index.html")}
+    assert files == set(items), ("Unexpected or missing page", files.symmetric_difference(items))
+    page_ids, links, titles, descs = {}, [], set(), set()
+    for route in ROUTES:
+        expected = {code: address(code, route) for code in LANGS}
+        alternates = {**expected, "x-default": expected["en"]}
+        for code, here in expected.items():
+            xml = items[here].findall("{*}link")
+            assert len(xml) == len(alternates), here
+            assert {x.get("hreflang"): x.get("href") for x in xml} == alternates, here
+            html = (folder / urlsplit(here).path.lstrip("/") / "index.html").read_text(encoding="utf-8")
+            page = Page(html)
+            ids = [d["id"] for _, d in page.tags if "id" in d]
+            page_ids[here] = set(ids)
+            assert len(ids) == len(page_ids[here]), ("duplicate id", here)
+            assert len(page.get("h1")) == 1, here
+            cards = [tag for tag in page.get("article") if tag.get("class") == "fish"]
+            assert len(cards) == {"/": 3, "/stock-list/": 12}.get(route, 0), here
+            labels = [tag.get("aria-label") for tag in page.get("button") if "data-add" in tag]
+            assert len(labels) == len(cards) == len(set(labels)) and all(labels), here
+            scripts = [x["src"] for x in page.get("script") if x.get("src")]
+            assert scripts.index("/assets/quote-store.js") < scripts.index("/assets/enquiry.js") < scripts.index("/assets/app.js"), here
+            assert "/assets/locales/" + code + ".js" in scripts and "/assets/i18n.js" not in scripts, here
+            for link in page.get("link"):
+                if link["href"].startswith("/"):
+                    assert (folder / link["href"][1:]).is_file(), (here, link["href"])
+            assert page.get("html")[0]["lang"] == code, here
+            assert page.get("html")[0]["dir"] == ("rtl" if code == "ar" else "ltr"), here
+            assert [x["href"] for x in page.get("link") if x.get("rel") == "canonical"] == [here], here
+            alts = [x for x in page.get("link") if x.get("rel") == "alternate"]
+            assert len(alts) == len(alternates) and {x["hreflang"]: x["href"] for x in alts} == alternates, here
+            assert {x["hreflang"]: SITE + x["href"] for x in page.get("a") if "hreflang" in x} == expected, here
+            assert [x["content"] for x in page.get("meta") if x.get("property") == "og:url"] == [here], here
+            titles.add(re.search(r"<title[^>]*>(.+?)</title>", html)[1])
+            descs.add(next(x["content"] for x in page.get("meta") if x.get("name") == "description"))
+            schema = [json.loads(s) for s in re.findall(r'<script type="application/ld\+json">(.*?)</script>', html)]
+            assert schema[0]["@type"] == "Organization", here
+            if route != "/":
+                assert schema[-1]["@type"] == "BreadcrumbList", here
+                assert schema[-1]["itemListElement"][-1]["item"] == here, here
+            assert not re.search(r">undefined[< ]|/undefined/", html), here
+            for a in page.get("a"):
+                if a.get("href", "").startswith(("#", "/")):
+                    links.append((here, urljoin(here, a["href"])))
+            for _, attrs in page.tags:
+                sources = [attrs.get("src", "")]
+                sources += [part.strip().split(" ")[0] for part in attrs.get("srcset", "").split(",")]
+                for src in sources:
+                    if src.startswith("/"):
+                        assert (folder / src[1:]).is_file(), (here, src)
+    for source, target in links:
+        if target == SITE + "/credits.html":
+            assert (folder / "credits.html").is_file()
+            continue
+        path, marker, fragment = target.partition("#")
+        assert path in page_ids and (not marker or fragment in page_ids[path]), (source, target)
+    assert len(titles) == len(descs) == len(items)
+    print(f"Verified {len(items)} pages and {len(links)} internal links, including locale alternates and sitemap.")
+
+
+if __name__ == "__main__":
+    check(Path(sys.argv[1] if len(sys.argv) > 1 else "_site"))
