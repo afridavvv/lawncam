@@ -6,6 +6,11 @@ const path = require("path");
 const vm = require("vm");
 
 const ROOT = path.join(__dirname, "..");
+const hash = require("node:crypto").createHash("sha256");
+for (const file of ["index.html","assets/style.css","assets/app.js","assets/pages.js","assets/i18n.js","assets/enquiry.js","assets/quote-store.js","assets/species.js","tools/build.js"]) {
+  hash.update(fs.readFileSync(path.join(ROOT,file)));
+}
+const revision = hash.digest("hex").slice(0,12);
 const OUT = path.resolve(process.argv[2] || "_site");
 const SITE = "https://www.lawncammw.com";
 
@@ -93,6 +98,7 @@ function render(code, route) {
   html = html.replace('<html lang="en" dir="ltr">', `<html data-route="${route}" lang="${code}" dir="${info.rtl ? "rtl" : "ltr"}">`);
   html = html.replace(/    <(?:section|div) data-views="([^"]+)"[\s\S]*?    <!--end-view-->\n/g,
     (block, views) => views.split(" ").includes(page.type) ? block.replace("    <!--end-view-->\n","") : "");
+  html = html.replace('<span id="lang-code" aria-hidden="true"></span>', '<span id="lang-code" aria-hidden="true">'+(code==="zh"?"中文":code.toUpperCase())+'</span>');
   html = html.replace('<div id="landing"></div>', '<div id="landing">'+pages.render(code,route,t)+'</div>');
   html = html.replace(/<a [^>]*>/g, tag => {
     const locale=tag.match(/hreflang="(\w+)"/);
@@ -129,6 +135,7 @@ function render(code, route) {
   if (CFG.email) html = html.replace('<a id="footer-email" dir="ltr" href="#contact"></a>', `<a id="footer-email" dir="ltr" href="mailto:${esc(CFG.email)}">${esc(CFG.email)}</a>`);
   html = html.replace('<span id="footer-address"></span>', `<span id="footer-address">${esc(CFG.address || "")}</span>`);
   html = html.replace('<div class="grid" id="fish-grid"></div>', `<div class="grid" id="fish-grid">\n${fishCards(t,code,route)}\n</div>`);
+  html=html.replace(/((?:src|href)="\/assets\/[^"]+\.(?:js|css))"/g, '$1?v='+revision+'"');
   const dir = path.join(OUT, pages.url(code,route));
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, "index.html"), html);
@@ -150,7 +157,29 @@ fs.mkdirSync(OUT, { recursive: true });
 fs.copyFileSync(path.join(ROOT, "config.js"), path.join(OUT, "config.js"));
 const credits = fs.readFileSync(path.join(ROOT, "credits.html"), "utf8");
 fs.writeFileSync(path.join(OUT, "credits.html"), analyticsHead() ? credits.replace("</head>", analyticsHead() + "\n</head>") : credits);
-fs.cpSync(path.join(ROOT, "assets"), path.join(OUT, "assets"), { recursive: true });
+fs.cpSync(path.join(ROOT, "assets"), path.join(OUT, "assets"), {
+  recursive: true, filter: p=>!(/ \d+\.(js|css|webp|png|jpg)$/i.test(path.basename(p)))
+});
+
+// Serve the native 404 status with absolute site links, even at a deeply nested URL.
+const recovery = LANGS.map(({code})=>{
+  const t=I18N[code];
+  return '<section lang="'+code+'" dir="'+(code==="ar"?"rtl":"ltr")+'"'+(["en","zh"].includes(code)?"":" hidden")+'>'+
+    '<h2>'+esc(t.missing)+'</h2><nav><a href="'+pages.url(code,"/stock-list/")+'">'+esc(t.stock_link)+'</a>'+
+    '<a href="'+pages.url(code,"/shipping/")+'">'+esc(t.shipping_link)+'</a>'+
+    '<a href="'+pages.url(code,"/#contact")+'">'+esc(t.nav_contact)+'</a>'+
+    '<a href="'+pages.url(code,"/")+'">'+esc(t.home_link)+'</a></nav></section>';
+}).join("");
+fs.writeFileSync(path.join(OUT,"404.html"),'<!doctype html><html lang="en"><head><meta charset="utf-8">'+
+  '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">'+
+  '<title>404 | LAWNCAM</title><style>body{margin:0;background:#fcf8ee;color:#082a3b;font:16px/1.5 system-ui,sans-serif}'+
+  'main{max-width:640px;padding:7vh 6vw;margin:auto}img{max-width:74%;width:236px}h1{font-size:5rem;line-height:1;margin:45px 0 15px}'+
+  'section{padding:12px 0 26px;border-bottom:1px solid #b3c8c9}a{display:inline-block;padding:12px 14px;color:#075563;font-weight:600}'+
+  'a:first-child{color:#082a3b;background:#ffca56;text-decoration:none;border-radius:26px}</style></head><body><main>'+
+  '<img alt="LAWNCAM" src="/assets/logo-text.webp"><h1>404</h1>'+recovery+'</main>'+
+  '<script>const lang=location.pathname.split("/")[1];const blocks=[...document.querySelectorAll("section")];'+
+  'const first=blocks.find(n=>n.lang===lang);if(first){first.hidden=false;blocks[0].before(first)}'+
+  '</script></body></html>');
 // Keep static pages light. Ship the current language and the small cross-language
 // category index. The portable preview still loads the complete dictionary.
 const localeDir=path.join(OUT,"assets","locales");

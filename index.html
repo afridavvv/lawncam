@@ -2,6 +2,14 @@
 <html lang="en" dir="ltr">
 <head>
   <meta charset="utf-8">
+  <script>
+    // Reserve interactive layouts before the main bundle is ready. On script
+    // failure, the static page still offers the sales email and catalogue links.
+    document.documentElement.classList.add("boot");
+    const endBoot = () => document.documentElement.classList.remove("boot");
+    window.addEventListener("DOMContentLoaded",endBoot,{once:true});
+    setTimeout(endBoot,9000);
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title data-i18n="title">LAWNCAM | Lake Malawi Cichlids Exporter – Wholesale Ornamental Fish from Malawi</title>
   <meta name="description" data-i18n-attr="content:meta_desc" content="">
@@ -39,7 +47,7 @@
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3.5 7h17M3.5 12h17M3.5 17h17"/></symbol>
   </svg>
 
-  <div class="skip">
+  <div class="skip" role="navigation" data-i18n-attr="aria-label:hero_cta2">
     <a href="#fish" id="skip-fish" data-i18n="hero_cta2"></a>
     <a href="#order-form" data-i18n="nav_order"></a>
   </div>
@@ -94,9 +102,9 @@
     <!--end-view-->
     <div data-views="home stock" class="stock"><div class="wrap">
         <p class="js-fallback"><span data-i18n="unavailable"></span> <a class="backup-address" href="#contact"></a></p>
-        <form onsubmit="return false" class="quick card" id="quick" novalidate>
+        <form inert onsubmit="return false" class="quick card" id="quick" novalidate>
           <div class="quick-copy">
-            <h3 data-i18n="quick_title">Get our current stock list and prices</h3>
+            <h2 data-i18n="quick_title">Get our current stock list and prices</h2>
             <p data-i18n="quick_sub"></p><p class="reply-time" data-i18n="timing"></p>
             <a class="more-link" data-go="/stock-list/" href="/stock-list/"><span data-i18n="stock_link"></span><svg class="ico flip" aria-hidden="true"><use href="#i-arrow"/></svg></a>
           </div>
@@ -104,7 +112,7 @@
             <label><span><span data-i18n="f_email"></span> *</span><input name="email" type="email" required autocomplete="email"></label>
             <label><span><span data-i18n="f_country"></span> *</span><input name="country" required autocomplete="country-name"></label>
             <label><span data-i18n="f_phone"></span><input name="phone" type="tel" autocomplete="tel"></label>
-            <input type="checkbox" name="botcheck" class="hp" tabindex="-1" autocomplete="off">
+            <input type="checkbox" name="botcheck" class="hp" hidden tabindex="-1" autocomplete="off">
           </div>
 
           <div class="quick-actions">
@@ -126,6 +134,16 @@
               <textarea aria-label="Copy" rows="5" readonly hidden></textarea>
             </div>
         </form>
+        <details class="stock-example">
+          <summary data-i18n="stock_example"></summary>
+          <div class="sample-row">
+            <div><small data-i18n="sample_date"></small><bdi>2026-01-15</bdi></div>
+            <div><small data-i18n="col_species"></small><bdi>Demasoni</bdi></div>
+            <div><small data-i18n="col_size"></small><span data-i18n="size_m"></span></div>
+            <div><small data-i18n="sample_rate"></small><span data-i18n="pending_rate"></span></div>
+          </div>
+          <p data-i18n="sample_note"></p>
+        </details>
     </div></div>
 
     <!--end-view-->
@@ -156,7 +174,8 @@
           </div>
           <div class="catalog-links"><a id="catalog-all" href="/stock-list/#fish"><span data-i18n="all_catalog"></span> <svg class="ico flip" aria-hidden="true"><use href="#i-arrow"/></svg></a><a id="catalog-stock" href="/stock-list/" data-i18n="hero_cta"></a><a href="#order-form" data-i18n="nav_order"></a></div>
         </div>
-        <div id="empty-search" hidden><p id="empty-reason" data-i18n="nothing"></p><button type="button" id="across-groups" class="btn btn-dark btn-small" data-i18n="see_matches" hidden></button><a href="#contact" class="more-link" data-i18n="nav_contact"></a></div>
+        <p id="size-match" class="match-info" data-i18n="match_note" hidden></p>
+        <div id="empty-search" hidden><button type="button" id="ask-other" hidden class="btn btn-dark btn-small" data-i18n="ask_other"></button><p id="empty-reason" data-i18n="nothing"></p><button type="button" id="across-groups" class="btn btn-dark btn-small" data-i18n="see_matches" hidden></button><a href="#contact" class="more-link" data-i18n="nav_contact"></a></div>
         <div class="grid" id="fish-grid"></div>
         <p class="grid-cta"><a href="#quick" class="btn btn-dark" data-i18n="catalog_cta">Ask for our stock list and prices</a></p>
       </div>
@@ -314,7 +333,7 @@
     <!--end-view-->
     <section id="order" class="section sand">
       <div class="wrap order">
-        <aside class="order-aside">
+        <div class="order-aside">
           <p class="eyebrow" data-i18n="eb_order">Order request</p>
           <h2 data-i18n="order_title">Request a quote</h2>
           <p class="sub" data-i18n="order_sub"></p><p class="reply-time" data-i18n="timing"></p>
@@ -323,10 +342,10 @@
             <li><svg class="ico" aria-hidden="true"><use href="#i-check"></use></svg><div><b data-i18n="feat4_t"></b><span data-i18n="feat4_d"></span></div></li>
             <li><svg class="ico" aria-hidden="true"><use href="#i-check"></use></svg><div><b data-i18n="feat3_t"></b><span data-i18n="feat3_d"></span></div></li>
           </ul>
-        </aside>
+        </div>
 
         <p class="js-fallback"><span data-i18n="unavailable"></span> <a class="backup-address" href="#contact"></a></p>
-        <form onsubmit="return false" id="order-form" tabindex="-1" class="order-form" novalidate>
+        <form inert onsubmit="return false" id="order-form" tabindex="-1" class="order-form" novalidate>
           <div class="card">
             <h3><span class="num">1</span><span data-i18n="cart_title">Your order list</span></h3>
             <div id="storage-note" class="change-alert" role="status" hidden>
@@ -368,10 +387,11 @@
               <label><span data-i18n="f_date"></span><input name="date" type="date"></label>
               <label class="full mixed-box"><input name="mixed" type="checkbox"><span data-i18n="mix_boxes"></span></label>
               <label class="full"><span data-i18n="f_notes"></span><textarea name="notes" rows="3"></textarea></label>
-              <input type="checkbox" name="botcheck" class="hp" tabindex="-1" autocomplete="off">
+              <input type="checkbox" name="botcheck" class="hp" hidden tabindex="-1" autocomplete="off">
             </div>
             <div class="privacy-line"><span data-i18n="privacy_note"></span> <button type="button" class="text-link privacy-open" data-i18n="privacy"></button></div>
 
+            <p id="past-order" role="status" class="change-alert" data-i18n="expired" hidden></p>
             <p class="form-msg" id="form-msg" role="status"></p>
             <div class="after" id="order-after" hidden>
               <p id="retry-diff" class="change-alert" hidden></p>
@@ -388,6 +408,7 @@
             <button type="submit" class="btn btn-primary btn-block" id="submit-btn" data-i18n="review"></button>
             <dialog id="review" aria-labelledby="review-heading">
               <h3 id="review-heading" data-i18n="review"></h3>
+              <p id="date-block" role="alert" class="change-alert" data-i18n="expired" hidden></p>
               <div id="review-body"></div>
               <div class="review-actions">
                 <button class="btn btn-line" id="edit" type="button" data-i18n="edit"></button>
@@ -414,6 +435,13 @@
     <dialog class="sheet" id="freight-review" aria-labelledby="freight-title">
       <button class="dismiss" type="button" data-i18n-attr="aria-label:close">×</button>
       <h2 id="freight-title" data-i18n="air_list"></h2>
+      <div class="freight-fields">
+        <label><span data-i18n="f_airport"></span> *
+          <input id="air-destination" dir="auto" required aria-describedby="air-prompt">
+        </label>
+        <p id="air-prompt" data-i18n="air_need" role="status"></p>
+        <label id="air-date-choice" hidden><input type="checkbox" id="air-date"><span data-i18n="add_date"></span> <bdi></bdi></label>
+      </div>
       <p id="freight-body" dir="auto"></p>
       <div class="after-actions">
         <button id="freight-edit" type="button" class="btn btn-line btn-small" data-i18n="edit"></button>
@@ -450,7 +478,7 @@
         <p data-i18n="footer_tag"></p>
       </div>
       <nav class="f-col" data-i18n-attr="aria-label:footer_nav">
-        <h4 data-i18n="footer_nav">Explore</h4>
+        <h2 data-i18n="footer_nav">Explore</h2>
         <a href="#about" data-i18n="nav_about">About</a>
         <a href="#fish" data-i18n="nav_fish">Our Fish</a>
         <a data-go="/shipping/" href="/shipping/" data-i18n="shipping_link">How We Export</a>
@@ -459,14 +487,14 @@
         <a href="#order" data-i18n="nav_order">Request a quote</a>
       </nav>
       <div class="f-col">
-        <h4 data-i18n="eb_contact">Get in touch</h4>
+        <h2 data-i18n="eb_contact">Get in touch</h2>
         <a id="footer-email" dir="ltr" href="#contact"></a>
         <a id="footer-whatsapp" dir="ltr" target="_blank" rel="noopener" hidden></a>
         <a id="footer-phone" dir="ltr" hidden></a>
         <span id="footer-address"></span>
       </div>
       <nav class="f-col f-langs" data-i18n-attr="aria-label:footer_langs">
-        <h4 data-i18n="footer_langs">Languages</h4>
+        <h2 data-i18n="footer_langs">Languages</h2>
         <a href="/" hreflang="en" lang="en">English</a>
         <a href="/zh/" hreflang="zh" lang="zh">中文</a>
         <a href="/fr/" hreflang="fr" lang="fr">Français</a>

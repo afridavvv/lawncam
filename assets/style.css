@@ -215,7 +215,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--t
 .after-actions, .quick-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .grid-cta { margin: 44px 0 0; text-align: center; }
 .quick { max-width: 860px; margin: 0 auto 28px; scroll-margin-top: 110px; }
-.quick h3 { margin-bottom: 8px; }
+.quick h2 { margin-bottom: 8px; }
 .quick-copy p { margin: 0 0 20px; color: var(--muted); }
 .quick-fields { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px 18px; margin-bottom: 18px; }
 .quick-fields label { display: flex; flex-direction: column; gap: 7px; font-size: .86rem; font-weight: 700; color: var(--ink); }
@@ -240,11 +240,11 @@ a.c-item:hover { transform: translateY(-4px); box-shadow: var(--shadow); backgro
 .f-brand .brand { margin-bottom: 20px; }
 .f-brand p { max-width: 320px; margin: 0; }
 .f-col { display: flex; flex-direction: column; gap: 10px; }
-.f-col h4 { color: var(--ink); font-size: .78rem; letter-spacing: .18em; text-transform: uppercase; margin-bottom: 8px; }
+.f-col h2 { color: var(--ink); font-size: .78rem; letter-spacing: .18em; text-transform: uppercase; margin-bottom: 8px; }
 .f-col a { color: rgba(10, 31, 46, .74); text-decoration: none; width: fit-content; transition: color .2s; }
 .f-col a:hover { color: var(--teal); }
 .f-langs { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; row-gap: 10px; align-content: start; }
-.f-langs h4 { grid-column: 1 / -1; }
+.f-langs h2 { grid-column: 1 / -1; }
 .footer-bottom { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-block: 24px 30px; border-top: 1px solid rgba(10, 31, 46, .12); font-size: .85rem; }
 .footer-bottom a { color: rgba(10, 31, 46, .74); }
 
@@ -325,7 +325,7 @@ html {scroll-padding-top:92px;}
 .stock {padding:48px 0 54px;background:var(--paper);}
 .quick {margin:0;max-width:none;display:grid;grid-template-columns:1fr 1.55fr;gap:18px 48px;box-shadow:none;padding:0;align-items:start;scroll-margin-top:16px;}
 .quick-copy {grid-row:1/3;}
-.quick-copy h3 {font:600 clamp(1.7rem,2.6vw,2.3rem)/1.16 var(--font-display);text-wrap:balance;margin:0 0 14px;}
+.quick-copy h2 {font:600 clamp(1.7rem,2.6vw,2.3rem)/1.16 var(--font-display);text-wrap:balance;margin:0 0 14px;}
 .quick-copy p,.quick-fields,.quick .form-msg {margin:0;}
 .quick-fields {align-items:end;}
 .quick .form-msg {grid-column:1/-1;}
@@ -526,11 +526,11 @@ body:has(dialog[open]) {overflow:hidden;}
 #order-after,#stock-after {overflow-wrap:anywhere;}
 .after textarea {margin-top:12px;}
 .ready .js-fallback {display:none;}
-html:not(.ready) form {visibility:hidden; height:0; overflow:hidden; padding:0; margin:0;}
-html:not(.ready) :is(.open-fish,.btn-card,.size-link,.filters,.privacy-open,.portrait,.lang) {visibility:hidden;}
+html:not(.ready):not(.boot) form {visibility:hidden; height:0; overflow:hidden; padding:0; margin:0;}
+html:not(.ready):not(.boot) :is(.open-fish,.btn-card,.size-link,.filters,.privacy-open,.portrait,.lang) {visibility:hidden;}
 .fish-media noscript {display:block;height:100%;}
 .fish-media template,.ready .fish-media noscript {display:none;}
-html:not(.ready) .choice-list p[hidden] {display:block!important;}
+html:not(.ready):not(.boot) .choice-list p[hidden] {display:block!important;}
 .js-fallback {margin:1em auto;font-weight:600;overflow-wrap:anywhere;}
 @media(max-width:960px) {
   .quick .privacy-line,.quick .after {margin-top:15px;}
@@ -581,7 +581,7 @@ html:not(.ready) .choice-list p[hidden] {display:block!important;}
 .detail-link .ico {color:#00717e;width:17px;transform:rotate(-40deg);}
 .detail-link:hover {color:#00717e;text-decoration:underline;text-underline-offset:5px;}
 #profile-link {margin-inline-start:10px;font-size:.9rem;}
-html:not(.ready) :is(.lookup,#detail-add),html[data-route="/stock-list/"] .quick-copy a {display:none;}
+html:not(.ready):not(.boot) :is(.lookup,#detail-add),html[data-route="/stock-list/"] .quick-copy a {display:none;}
 /* Independent buyer guides and species pages */
 #landing {overflow-wrap:anywhere;}
 #landing :is(h1,h2,p) {text-wrap:pretty;}
@@ -772,7 +772,7 @@ html[data-route="/stock-list/"] #catalog-all {display:none;}
   .stock-head .eyebrow {display:none;}
   .stock-head h1 {margin-bottom:12px;}
   html[data-route="/stock-list/"] .stock {padding:25px 0;}
-  html[data-route="/stock-list/"] .quick-copy h3 {margin-bottom:10px;}
+  html[data-route="/stock-list/"] .quick-copy h2 {margin-bottom:10px;}
   html[data-route="/stock-list/"] .quick-copy,html[data-route="/stock-list/"] .quick-fields {margin-bottom:14px;}
   html[data-route="/stock-list/"] .quick-fields {gap:10px;}
   html[data-route="/stock-list/"] .quick-fields label {gap:4px;}
@@ -781,11 +781,11 @@ html[data-route="/stock-list/"] #catalog-all {display:none;}
   .grade-jump {display:inline-flex;align-items:center;gap:10px;min-height:44px;color:#006471;font-weight:700;text-underline-offset:4px;}
   .grade-jump .ico {width:17px;transform:rotate(90deg);}
 }
-html:not(.ready) :is(.menu-btn,.grade-options,.grade-jump,.grade-help,.specimen-text h2,.siblings,.compare h2,.filters,.lang) {display:none;}
+html:not(.ready):not(.boot) :is(.menu-btn,.grade-options,.grade-jump,.grade-help,.specimen-text h2,.siblings,.compare h2,.filters,.lang) {display:none;}
 @media(max-width:1150px){
-  html:not(.ready) .topbar .nav {position:static;visibility:visible;transform:none;opacity:1;box-shadow:none;padding:0;border:0;min-width:0;overflow:visible;}
-  html:not(.ready) .topbar .nav a:not(.stock-nav) {display:none;}
-  html:not(.ready) .topbar .nav .stock-nav {font-size:.85rem;white-space:normal;line-height:1.25;text-align:end;padding:5px 0;color:#005b69;text-decoration:underline;text-underline-offset:3px;}
+  html:not(.ready):not(.boot) .topbar .nav {position:static;visibility:visible;transform:none;opacity:1;box-shadow:none;padding:0;border:0;min-width:0;overflow:visible;}
+  html:not(.ready):not(.boot) .topbar .nav a:not(.stock-nav) {display:none;}
+  html:not(.ready):not(.boot) .topbar .nav .stock-nav {font-size:.85rem;white-space:normal;line-height:1.25;text-align:end;padding:5px 0;color:#005b69;text-decoration:underline;text-underline-offset:3px;}
 }
 @media(min-width:761px) {
   .hero .hero-img[data-photo^="Maylandia_lombardoi"] {object-position:72% center;inset-inline-end:0;}
@@ -819,7 +819,7 @@ html:not(.ready) :is(.menu-btn,.grade-options,.grade-jump,.grade-help,.specimen-
   .stock-head .info-actions .btn {padding-inline:12px;font-size:.92rem;}
   .stock-head .info-actions .btn .ico {width:16px;height:16px;}
   .stock-head .info-text>p:not(.eyebrow){line-height:1.48;}
-  html[data-route="/stock-list/"] .quick-copy h3,
+  html[data-route="/stock-list/"] .quick-copy h2,
   html[data-route="/stock-list/"] .quick-copy p[data-i18n=quick_sub] {display:none;}
   html[data-route="/stock-list/"] .quick-copy .reply-time {margin:0;line-height:1.55;}
   html[data-route="/stock-list/"] .stock {padding:20px 0 25px;}
@@ -844,4 +844,41 @@ html:not(.ready) :is(.menu-btn,.grade-options,.grade-jump,.grade-help,.specimen-
   .hero-grid .hero-actions {margin-top:12px;}
   .hero-grid h1 {font-size:1.98rem;}
   .specimen .specimen-photo img {max-height:175px;}
+}
+
+/* The initial layout is also the interactive layout. */
+.boot .js-fallback {display:none}
+.boot:not(.ready) :is(#quick-wa,.ask-fish,.air-ask) {display:inline-flex!important;visibility:hidden}
+.boot:not(.ready) :is(form,.grade-options,.filters,.menu-btn,.lang,.btn-card,.size-link,.portrait) {pointer-events:none}
+.boot:not(.ready) form :is(input,button) {opacity:.65}
+.stock-example {border-top:1px solid #d7e3e0;margin-top:18px;padding-top:6px}
+.stock-example summary {cursor:pointer;font-weight:700;color:#065d65;min-height:44px;line-height:1.45;padding-block:12px}
+.stock-example p,.match-info {font-size:.92rem;line-height:1.55;color:#425a64;margin:12px 0 0}
+.sample-row {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;background:#eff7f5;border-radius:12px;padding:17px 19px}
+.sample-row div {font-weight:650;color:#0a3544;overflow-wrap:anywhere}
+.sample-row small {display:block;color:#46666e;margin-bottom:4px;font-size:.83rem;font-weight:550}
+#ask-other {display:flex;margin:0 auto 15px;min-height:44px;white-space:normal}
+#empty-search {overflow-wrap:anywhere}
+#empty-search .more-link {margin-block:9px}
+#size-match {margin-bottom:14px}
+#freight-review {overflow-y:auto;max-height:90dvh}
+.freight-fields label {display:block;color:var(--ink);font-size:.96rem;font-weight:650}
+#air-destination {border:1px solid #92b3b5;border-radius:10px;background:#fff;display:block;width:100%;margin:6px 0;padding:11px 14px;font:inherit;font-size:16px;color:var(--ink)}
+#air-destination:focus {outline:3px solid #008b91;outline-offset:1px}
+#air-date-choice {display:flex;align-items:center;flex-wrap:wrap;gap:7px;font-size:.91rem;margin-top:12px;cursor:pointer}
+#air-date {width:20px;height:20px;accent-color:#006f74}
+#air-prompt {font-size:.88rem;margin:7px 0;color:#73440c}
+#freight-send[aria-disabled=true] {color:#455b5c;background:#e0eae9;cursor:default;box-shadow:none}
+#date-block,#past-order {margin-bottom:14px}
+#confirm:disabled {opacity:.55;cursor:not-allowed}
+/* Keep the head and tail visible in wide specimen photographs. */
+html:is([data-route="/fish/yellowlab/"],[data-route="/fish/steveni/"],[data-route="/fish/venustus/"]) .specimen .specimen-photo img {aspect-ratio:1.94}
+html:is([data-route="/fish/auratus/"],[data-route="/fish/borleyi/"],[data-route="/fish/lombardoi/"]) .specimen .specimen-photo img {aspect-ratio:1.52}
+html[data-route="/fish/electra/"] .specimen-photo img {aspect-ratio:1.34}
+.specimen-text,.specimen-text .latin,.specimen-text h1,.specimen-note {min-width:0;overflow-wrap:anywhere}
+@media(max-width:760px){
+ .sample-row {grid-template-columns:1fr 1fr;gap:14px;padding:14px;font-size:.9rem}
+ .stock-example{margin-top:11px}
+ .stock-example summary{font-size:.9rem}
+ .specimen-text h1{font-size:clamp(1.72rem,7.2vw,2.4rem)}
 }

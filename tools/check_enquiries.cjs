@@ -57,7 +57,20 @@ function checkSearch() {
   const ctx={window:{}};
   for(const f of ["i18n","species","pages"])vm.runInNewContext(read(f),ctx);
   const {LAWNCAM_SPECIES:list,LAWNCAM_PAGES:pages,LAWNCAM_I18N:dict}=ctx.window;
+  assert.equal(new Set(pages.routes).size,list.length+3);
+  assert.equal(pages.detail("unknown"),"");
+  for(const fish of list) {
+    const path=pages.detail(fish.id);
+    assert.ok(path && pages.routes.includes(path));
+    assert.equal(pages.page(path,dict.en).fish.id,fish.id);
+  }
+  for(const [query,id] of [["电光蓝慈鲷","fryeri"],["Demasoni 5cm","demasoni"],
+      ["Demasoni 5–8 cm","demasoni"],["红斑马 6厘米","redzebra"],["Blue Dolphin",""]]) {
+    assert.equal(list.filter(f=>pages.matches(f,query,dict.zh)).map(f=>f.id).join(","),id,query);
+  }
   for(const translated of Object.values(dict)){
+    assert.ok(translated.stock_example && translated.stock_example!==translated.example);
+    for(const fish of list)assert.ok(translated["about_"+fish.id]);
     for(const group of ["mbuna","peacock","hap"]){
       const term=translated["filter_"+group];
       assert.deepEqual(list.filter(s=>pages.matches(s,term,translated)),list.filter(s=>s.group===group));

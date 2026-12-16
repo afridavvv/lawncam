@@ -9,13 +9,13 @@ Static website for LAWNCAM, a Lake Malawi ornamental fish exporter. English by d
 - `config.js`: **edit this** for the order email key (Web3Forms), contact email, WhatsApp, phone, address
 - `assets/i18n.js`: all text in 8 languages
 - `assets/species.js`: fish catalogue and photo file names (Wikimedia Commons)
-- `assets/pages.js` defines the stock list, shipping guide, three species profiles and catalogue aliases.
+- `assets/pages.js` defines the stock list, shipping guide, all 12 species profiles and catalogue aliases.
 - `assets/quote-store.js` synchronizes list items between tabs on the same origin. Customer details, selected grades and filters use separate tab storage.
 - `tools/check_pages.py` checks the built HTML, local assets and sitemap offline.
 - `tools/check_quote_store.cjs` tests concurrent changes and submission acknowledgement with synthetic data.
 - `tools/fetch_photos.py`: downloads the photos plus author and licence into `assets/photos/`
 - `tools/build.js`: builds each route in eight languages (`/`, `/zh/`, `/fr/` ...) with hreflang tags, plus `sitemap.xml` and `robots.txt`, for Google indexing
-- `.github/workflows/deploy.yml`: on every push to `main`, downloads the photos and publishes to GitHub Pages
+- `.github/workflows/deploy.yml`: on every push to `main`, uses the committed photos when available and publishes to GitHub Pages
 
 ## Orders
 
@@ -26,7 +26,8 @@ The order form emails each order through [Web3Forms](https://web3forms.com). Put
 - The order review and original retry use a saved set of items and contact details. A revised list gets its own confirmation. Success removes only rows with the submitted revision.
 - `assets/enquiry.js` coordinates equal requests in tabs of one browser profile and origin. Where supported it uses Web Locks and a digest of the request. Only the short-lived digest, status, language, reference and expiry are shared by that module. There is a 30-second wait limit, a 60-second success window, and a 30-minute failed-request marker. Expired entries are removed on a subsequent load or submission. Without browser storage, copying the list is the fallback. Server-side receipt reconciliation is still needed across browsers and devices.
 - A failed request in another open tab can reconcile its matching reference during the success window. Editing the active list does not change the original request. The receipt restored after a reload is limited to a reference, count and timestamp in the current tab for 30 minutes. Starting another submission or clearing local data discards it. It does not confirm inbox delivery.
-- The freight message is reviewed separately. Check the selection, destination and optional mixed-box request before continuing. Contact fields and private notes are excluded.
+- Changing quantities, notes, dates or the destination keeps the original failed quote visible to the same buyer. A changed request carries its previous reference. A past shipping date in Malawi blocks resubmission of the original. Update or clear the date before requesting a new quote.
+- The freight message requires a city or airport. The requested date is opt-in. Check the selection, destination and optional mixed-box request before continuing. Contact fields and private notes are excluded.
 - The original sales inbox, contact configuration and deployment triggers are unchanged. The local workflow now runs both Node checks and the page checker before upload. Include all new modules, images and checks when assembling a release.
 
 ## Preview locally
@@ -40,13 +41,15 @@ cd _site && python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
 
-Start with an empty output directory. The builder rejects obsolete page paths. The checker compares all 48 localized pages against the sitemap and checks the image variants, font files and internal links.
+Start with an empty output directory. The builder rejects obsolete page paths. The checker compares all 120 localized pages against the sitemap and checks the image variants, font files and internal links.
 
 A standard build uses the configured external services. The separate single-file preview disables form delivery, messaging links and analytics.
 
 ## Catalogue maintenance
 
 The homepage features three profiles. Search covers all 12 species and the stock list shows the complete catalogue. Before publication, confirm how sizes are measured, any tolerances and the two-business-day response estimate. The preview assigns 5 cm to medium and 8 cm to large. Keep the translated labels in `assets/i18n.js` and the outgoing English labels in `assets/app.js` aligned.
+
+Check each profile from an empty list and with a different existing grade. Selecting another grade in the popup should carry through to the profile and WhatsApp text without changing previous quantities. A size in the search term helps find a species and never sets its shipping grade. Unmatched names require explicit confirmation before they enter the list.
 
 The directory paths are stable IDs. Search accepts the common and scientific names as well as aliases. Demasoni uses the [current name in Eschmeyer’s Catalog of Fishes](https://researcharchive.calacademy.org/research/ichthyology/catalog/fishcatget.asp?spid=62069) and remains searchable by the older genus. See also the [Electric Blue Haplochromis profile](https://cichlidae.com/article.php?id=260) and [Yellow Regal Peacock trade names](https://www.seriouslyfish.com/species/aulonocara-baenschi).
 
@@ -57,6 +60,10 @@ The catalogue illustrates species. Confirm source, grades and availability separ
 The build writes one dictionary per language under `assets/locales/` with a shared index of category terms. The portable offline version uses the complete dictionary. All 12 catalogue species are searchable from the homepage. An explicit full-list action resets the catalogue, while ordinary back navigation retains the search.
 
 `stock_start` and `quote_start` begin each form entry cycle. Shared requests have a separate event and do not count as additional successful requests. WhatsApp clicks and freight reviews are separate from form submissions. Reconcile actual delivery and qualified enquiries with the sales inbox by reference. Do not send contact details, references or raw search terms to analytics.
+
+For local diagnostics the published build counts selected events per tab in session storage under `lawncam_funnel` when storage is available. This stores event names and counts. Clearing local data also clears these counters. A successful retry increments both `*_success` and `*_recovered`. Count it once. A revised enquiry with a new reference is a new request. Inspect the `lawncam:event` events for individual interactions. Site-wide funnel reporting requires a configured event destination. No new analytics service is enabled by this release.
+
+For an authorized delivery test, send one clearly identified stock request and one detailed quote. Record each reference, confirm the inbox received exactly one matching message, and check that the reply reaches the test address. Track those tests separately from real enquiries.
 
 ## Reviewing the new pages
 

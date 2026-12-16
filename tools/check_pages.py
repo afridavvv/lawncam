@@ -10,7 +10,8 @@ import sys
 
 SITE = "https://www.lawncammw.com"
 LANGS = "en zh fr pt es de ru ar".split()
-ROUTES = ["/", "/stock-list/", "/shipping/", "/fish/demasoni/", "/fish/eurekared/", "/fish/fryeri/"]
+FISH = "demasoni eurekared fryeri yellowlab redzebra lombardoi auratus baenschi steveni borleyi venustus electra".split()
+ROUTES = ["/", "/stock-list/", "/shipping/"] + [f"/fish/{name}/" for name in FISH]
 
 
 def address(code, route):
@@ -65,12 +66,18 @@ def check(folder):
             assert len(cards) == {"/": 3, "/stock-list/": 12}.get(route, 0), here
             labels = [tag.get("aria-label") for tag in page.get("button") if "data-add" in tag]
             assert len(labels) == len(cards) == len(set(labels)) and all(labels), here
-            scripts = [x["src"] for x in page.get("script") if x.get("src")]
+            if cards:
+                details=[x["href"] for x in page.get("a") if x.get("class")=="detail-link"]
+                assert len(set(details))==len(cards), here
+            if "/fish/" in route:
+                assert any(t.get("class")=="specimen-note" for _,t in page.tags)
+            assert all("hidden" in x for x in page.get("input") if x.get("name")=="botcheck")
+            scripts = [urlsplit(x["src"]).path for x in page.get("script") if x.get("src")]
             assert scripts.index("/assets/quote-store.js") < scripts.index("/assets/enquiry.js") < scripts.index("/assets/app.js"), here
             assert "/assets/locales/" + code + ".js" in scripts and "/assets/i18n.js" not in scripts, here
             for link in page.get("link"):
                 if link["href"].startswith("/"):
-                    assert (folder / link["href"][1:]).is_file(), (here, link["href"])
+                    assert (folder / urlsplit(link["href"]).path[1:]).is_file(), (here, link["href"])
             assert page.get("html")[0]["lang"] == code, here
             assert page.get("html")[0]["dir"] == ("rtl" if code == "ar" else "ltr"), here
             assert [x["href"] for x in page.get("link") if x.get("rel") == "canonical"] == [here], here
@@ -94,7 +101,11 @@ def check(folder):
                 sources += [part.strip().split(" ")[0] for part in attrs.get("srcset", "").split(",")]
                 for src in sources:
                     if src.startswith("/"):
-                        assert (folder / src[1:]).is_file(), (here, src)
+                        assert (folder / urlsplit(src).path[1:]).is_file(), (here, src)
+    error = Page((folder / "404.html").read_text(encoding="utf-8"))
+    assert len(error.get("section")) == len(LANGS)
+    for a in error.get("a"):
+        links.append(("404", urljoin(SITE, a["href"])))
     for source, target in links:
         if target == SITE + "/credits.html":
             assert (folder / "credits.html").is_file()

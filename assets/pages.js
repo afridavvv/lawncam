@@ -4,7 +4,8 @@ window.LAWNCAM_PAGES = (function () {
   const featured = ["demasoni", "eurekared", "fryeri"];
   const highlights=()=>featured.map(id=>species.find(s=>s.id===id));
   const aliases = {
-    demasoni:"Pseudotropheus demasoni", eurekared:"Eureka Red Peacock", fryeri:"Electric Blue Haplochromis"
+    demasoni:"Pseudotropheus demasoni", eurekared:"Eureka Red Peacock", fryeri:"Electric Blue Haplochromis",
+    yellowlab:"Yellow Lab", baenschi:"Sunshine Peacock / Benga Peacock"
   };
   const keywords = {
     demasoni:"蓝黑竖纹 德马森 демасони", yellowlab:"非洲王子 黄王子 yellow lab",
@@ -19,12 +20,20 @@ window.LAWNCAM_PAGES = (function () {
   }
   const groups=window.LAWNCAM_GROUPS || Object.fromEntries(["mbuna","peacock","hap"].map(group=>
     [group,Object.values(window.LAWNCAM_I18N).map(t=>t["filter_"+group])]));
+  // Only drop explicit size qualifiers, never guess the requested shipping grade.
+  function searchName(input) {
+    const clean=input.trim().replace(/\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?\s*(?:cm\b|см(?!\p{L})|公分|厘米|سم)/giu," ")
+      .replace(/慈鲷(?:鱼)?\s*$/u,"").trim();
+    return normalize(clean) ? clean : input.trim();
+  }
   function matches(s, input, t) {
     const haystack=normalize([s.trade,s.name,s.id,aliases[s.id],keywords[s.id],s.group,...groups[s.group]].join(" "));
-    return normalize(input).split(" ").every(word => haystack.includes(word));
+    const terms=normalize(searchName(input));
+    if (!terms) return !input.trim();
+    return terms.split(" ").every(word => haystack.includes(word));
   }
-  function detail(id) { return featured.includes(id) ? "/fish/"+id+"/" : ""; }
-  const routes = ["/", "/stock-list/", "/shipping/"].concat(featured.map(detail));
+  function detail(id) { return species.some(s=>s.id===id) ? "/fish/"+id+"/" : ""; }
+  const routes = ["/", "/stock-list/", "/shipping/"].concat(species.map(s=>detail(s.id)));
   function url(code,route) { return (code==="en" ? "" : "/"+code)+route; }
   function href(code,route) {
     return ((window.LAWNCAM_CONFIG||{}).standalone ? "#" : "") + url(code, route);
@@ -80,12 +89,13 @@ window.LAWNCAM_PAGES = (function () {
     const similar=species.filter(x=>x.group===s.group && x!==s).slice(0,2).map(x=>
       '<button class="sibling" type="button" data-profile="'+x.id+'">'+picture(x.photo,x.trade,"120px",false)+
       '<span dir="ltr"><b>'+esc(x.trade)+'</b><i>'+esc(x.name)+'</i><small>'+esc(x.size)+'</small></span>'+icon("arrow")+'</button>').join("");
-    const more=species.filter(x=>detail(x.id) && x!==s).map(x=>link(detail(x.id),x.trade,"species-link")).join("");
+    const more=species.filter(x=>featured.includes(x.id) && x!==s).map(x=>link(detail(x.id),x.trade,"species-link")).join("");
     return '<article class="specimen"><div class="wrap">'+crumbs+'<div class="specimen-grid">'+
       '<figure class="specimen-photo">'+picture(s.photo,s.trade+" ("+s.name+")","(max-width:760px) 92vw, 560px",true)+
       '<figcaption><span>'+esc(t.photo_note)+'</span><span>'+icon("ruler")+esc(t.adult_size)+' <bdi>'+s.size+'</bdi></span></figcaption></figure>'+
       '<div class="specimen-text"><p class="eyebrow">'+esc(t["filter_"+s.group])+'</p><h1 dir="ltr">'+esc(s.trade)+'</h1>'+
-      '<p class="latin"><i dir="ltr">'+esc(s.name)+'</i><span>'+esc(t.also)+' <bdi>'+esc(aliases[s.id])+'</bdi></span></p>'+
+      '<p class="latin"><i dir="ltr">'+esc(s.name)+'</i>'+
+      (aliases[s.id]?'<span>'+esc(t.also)+' <bdi>'+esc(aliases[s.id])+'</bdi></span>':'')+'</p>'+
       '<a class="grade-jump" href="#detail-options">'+esc(t.choose)+icon("arrow")+'</a>'+
       '<p class="specimen-note">'+esc(t["about_"+s.id])+'</p>'+
       '<h2>'+esc(t.sizes)+'</h2><p class="grade-help">'+esc(t.grade_note)+'</p>'+
@@ -98,5 +108,5 @@ window.LAWNCAM_PAGES = (function () {
       link("/stock-list/#fish",t.all_catalog,"more-link full-list")+'</div><div class="siblings">'+similar+'</div>'+
       '<div class="other-links"><strong>'+esc(t.more_species)+'</strong>'+more+link("/shipping/",t.shipping_link)+'</div></div></section>';
   }
-  return {groups, routes, highlights, anchor, url, href, page, render, detail, matches};
+  return {groups, routes, highlights, anchor, url, href, page, render, detail, matches, searchName};
 })();
