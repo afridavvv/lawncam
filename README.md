@@ -30,6 +30,13 @@ The order form emails each order through [Web3Forms](https://web3forms.com). Put
 - The freight message requires a city or airport. The requested date is opt-in. Check the selection, destination and optional mixed-box request before continuing. Contact fields and private notes are excluded.
 - The original sales inbox, contact configuration and deployment triggers are unchanged. The local workflow now runs both Node checks and the page checker before upload. Include all new modules, images and checks when assembling a release.
 
+### Contact and draft checks
+
+- The stock request has an explicit action for carrying an email and country into a quote. If contact details are already present and the pair does not match, compare both sets before choosing. Switching clears the old contact, organization, phone and airport. Confirm them again.
+- Retrying a failed original must preserve unsent edits. Test a new airport, shipping date, mixed-box preference or notes separately. Confirm the original reference and payload in a local simulation. The edited draft can be restored in the same tab, reviewed and sent with a new reference. Also test cancelling, refreshing immediately, switching language, another tab changing the list, and clearing local data.
+- The shipping page promotes list-based freight review only for complete rows. The route-only link stays separate. Verify city, date rollover, cancellation, the single-species contact and the list preview.
+- With the main script unavailable, the static catalogue contains native lazy images, profile links, telephone, email and address. Keep all eight dictionaries, the static markup and interactive labels in sync.
+
 ## Preview locally
 
 ```
@@ -49,7 +56,9 @@ A standard build uses the configured external services. The separate single-file
 
 The homepage features three profiles. Search covers all 12 species and the stock list shows the complete catalogue. Before publication, confirm how sizes are measured, any tolerances and the two-business-day response estimate. The preview assigns 5 cm to medium and 8 cm to large. Keep the translated labels in `assets/i18n.js` and the outgoing English labels in `assets/app.js` aligned.
 
-Check each profile from an empty list and with a different existing grade. Selecting another grade in the popup should carry through to the profile and WhatsApp text without changing previous quantities. A size in the search term helps find a species and never sets its shipping grade. Unmatched names require explicit confirmation before they enter the list.
+Check each profile from an empty list and with a different existing grade. Selecting another grade in the popup should carry through to the profile and WhatsApp text without changing previous quantities. A single purchased length can suggest a grade in the purchase-line dialog. Ranges and open-ended lengths require the buyer to choose a grade. The buyer must confirm before a line enters the list. A matching item and grade cannot silently replace an existing quantity.
+
+Try `Demasoni 5cm x 20`, `Yellow Lab 50 mm` and `电光蓝 5-8 厘米 20尾`. Check the grade and quantity against the full review and freight message. Test an unlisted species as well. Local trade aliases on profiles are reference names. Keep the scientific name and the canonical route stable.
 
 The directory paths are stable IDs. Search accepts the common and scientific names as well as aliases. Demasoni uses the [current name in Eschmeyer’s Catalog of Fishes](https://researcharchive.calacademy.org/research/ichthyology/catalog/fishcatget.asp?spid=62069) and remains searchable by the older genus. See also the [Electric Blue Haplochromis profile](https://cichlidae.com/article.php?id=260) and [Yellow Regal Peacock trade names](https://www.seriouslyfish.com/species/aulonocara-baenschi).
 
@@ -62,6 +71,8 @@ The build writes one dictionary per language under `assets/locales/` with a shar
 `stock_start` and `quote_start` begin each form entry cycle. Shared requests have a separate event and do not count as additional successful requests. WhatsApp clicks and freight reviews are separate from form submissions. Reconcile actual delivery and qualified enquiries with the sales inbox by reference. Do not send contact details, references or raw search terms to analytics.
 
 For local diagnostics the published build counts selected events per tab in session storage under `lawncam_funnel` when storage is available. This stores event names and counts. Clearing local data also clears these counters. A successful retry increments both `*_success` and `*_recovered`. Count it once. A revised enquiry with a new reference is a new request. Inspect the `lawncam:event` events for individual interactions. Site-wide funnel reporting requires a configured event destination. No new analytics service is enabled by this release.
+
+Quote and stock messages include a canonical page path, excluding search terms and URL parameters. Review `buyer_compare`, `draft_resumed`, `line_review`, `line_confirmed`, `quote_revised` and `freight_review` separately from actual form completions. Revisions are a subset of successful requests. Website counters cannot prove delivery, a WhatsApp conversation or a sales reply. Keep sales records outside the public site.
 
 For an authorized delivery test, send one clearly identified stock request and one detailed quote. Record each reference, confirm the inbox received exactly one matching message, and check that the reply reaches the test address. Track those tests separately from real enquiries.
 

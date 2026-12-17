@@ -20,14 +20,29 @@ window.LAWNCAM_PAGES = (function () {
   }
   const groups=window.LAWNCAM_GROUPS || Object.fromEntries(["mbuna","peacock","hap"].map(group=>
     [group,Object.values(window.LAWNCAM_I18N).map(t=>t["filter_"+group])]));
-  // Only drop explicit size qualifiers, never guess the requested shipping grade.
+  // An explicit purchase line is a suggestion. Never alter the list on search.
+  function purchaseLine(input) {
+    let name=input.normalize("NFKC").replace(/[٠-٩]/g,d=>d.charCodeAt(0)-1632).trim();
+    let qty="",length="",size="",range=false;
+    const count=/(^|[\s,;]|cm|mm|厘米|毫米|公分|см|мм|سم)(?:[x×*]\s*(\d+)(?:\s*(?:pcs?|尾|条))?|(\d+)\s*(?:pcs?\.?|pieces|fish|尾|条|只|шт\.?|unidades|pièces|Stück|سمكة))\s*$/iu;
+    name=name.replace(count,(_,prefix,a,b)=>{qty=a||b;return prefix;});
+    const measure=/(\d+(?:[.,]\d+)?)\s*(?:(cm|mm|公分|厘米|毫米|см|мм|سم)?\s*(?:[-–—~至]|to|à|bis|a)\s*(\d+(?:[.,]\d+)?)\s*)?(cm\b|mm\b|см(?!\p{L})|мм(?!\p{L})|公分|厘米|毫米|سم)\s*(\+)?/iu;
+    name=name.replace(measure,(term,lo,u,hi,unit,plus)=>{
+      length=term.trim();
+      range=!!hi||!!plus;
+      const cm=Number(lo.replace(",","."))/(/^(mm|мм|毫米)$/iu.test(unit)?10:1);
+      if (!range && cm>=3) size=cm<5?"s":cm<8?"m":"l";
+      return " ";
+    });
+    name=name.trim().replace(/[,;]+$/,"").trim().replace(/\s+/g," ");
+    return {name,qty,length,size,range,structured:!!(length||qty)};
+  }
   function searchName(input) {
-    const clean=input.trim().replace(/\d+(?:[.,]\d+)?(?:\s*[-–]\s*\d+(?:[.,]\d+)?)?\s*(?:cm\b|см(?!\p{L})|公分|厘米|سم)/giu," ")
-      .replace(/慈鲷(?:鱼)?\s*$/u,"").trim();
+    const clean=purchaseLine(input).name.replace(/慈鲷(?:鱼)?\s*$/u,"").replace(/\s+cichlids?$/i,"").trim();
     return normalize(clean) ? clean : input.trim();
   }
   function matches(s, input, t) {
-    const haystack=normalize([s.trade,s.name,s.id,aliases[s.id],keywords[s.id],s.group,...groups[s.group]].join(" "));
+    const haystack=normalize([s.trade,s.name,s.id,aliases[s.id],keywords[s.id],...Object.values(commonNames).map(names=>names[s.id]),s.group,...groups[s.group]].join(" "));
     const terms=normalize(searchName(input));
     if (!terms) return !input.trim();
     return terms.split(" ").every(word => haystack.includes(word));
@@ -45,12 +60,20 @@ window.LAWNCAM_PAGES = (function () {
     if (hash==="#faq" && !["home","shipping"].includes(type)) return href(code,"/shipping/#faq");
     return hash;
   }
+  // Existing trade aliases, displayed alongside the scientific name.
+  const commonNames={
+    zh:{fryeri:"电光蓝慈鲷",yellowlab:"黄王子",redzebra:"红斑马",demasoni:"德马森",venustus:"长颈鹿慈鲷",
+      auratus:"黄金姆布纳",baenschi:"黄孔雀",steveni:"乌西西亚孔雀",eurekared:"尤里卡红孔雀"},
+    ru:{demasoni:"Демасони",baenschi:"Бенши",fryeri:"Фрайери"}
+  };
   function page(route,t) {
     const fish=species.find(s => detail(s.id)===route);
+    const common=fish && commonNames[t.locale]?.[fish.id];
+    const fishLabel=fish && (common ? common+" · "+fish.trade : fish.trade);
     if (fish) return {
-      type:"fish", fish, label:fish.trade, image:fish.photo,
-      title:fish.trade+" · "+t.wholesale+" · "+fish.name+" | LAWNCAM",
-      meta_desc:t.profile_desc.replace("{fish}",fish.trade+" ("+fish.name+")")
+      type:"fish", fish, label:fishLabel, image:fish.photo,
+      title:fishLabel+" · "+t.wholesale+" · "+fish.name+" | LAWNCAM",
+      meta_desc:t.profile_desc.replace("{fish}",fishLabel+" ("+fish.name+")")
     };
     if (route==="/") return {type:"home", title:t.title, meta_desc:t.meta_desc, image:window.LAWNCAM_PHOTOS.hero};
     const stock=route==="/stock-list/";
@@ -80,10 +103,10 @@ window.LAWNCAM_PAGES = (function () {
         '<div class="stock-art">'+picture(p.image,"","(max-width:760px) 100vw, 50vw",true)+'</div>';
       return '<section class="info-head '+p.type+'-head"><div class="wrap">'+crumbs+'<div class="info-grid"><div class="info-text">'+
         '<p class="eyebrow">'+esc(t.hero_kicker)+'</p><h1>'+esc(p.label)+'</h1><p>'+esc(shipping?t.a_flight:t.stock_intro)+'</p>'+
+        (shipping?'<button id="air-list" type="button" class="btn btn-primary" hidden></button>':'')+
         '<div class="info-actions"><a class="btn btn-primary" href="'+(shipping?'#order':'#quick')+'">'+esc(shipping?t.freight:t.stock_short)+icon("arrow")+'</a>'+
         '<a class="btn btn-ghost" href="'+(shipping?'#faq':'#fish')+'">'+esc(shipping?t.faq:t.stock_browse)+'</a></div>'+
-        (shipping?'<a class="air-ask" data-chat="air" hidden target="_blank" rel="noopener">'+icon("chat")+esc(t.quick_wa)+'</a>'+
-          '<button id="air-list" type="button" class="btn btn-ghost" hidden>'+esc(t.air_list)+'</button>':'')+'</div>'+aside+'</div></div></section>';
+        (shipping?'<a class="air-ask" data-chat="air" hidden target="_blank" rel="noopener">'+icon("chat")+esc(t.air_route)+'</a>':'')+'</div>'+aside+'</div></div></section>';
     }
     const s=p.fish;
     const similar=species.filter(x=>x.group===s.group && x!==s).slice(0,2).map(x=>
@@ -93,7 +116,7 @@ window.LAWNCAM_PAGES = (function () {
     return '<article class="specimen"><div class="wrap">'+crumbs+'<div class="specimen-grid">'+
       '<figure class="specimen-photo">'+picture(s.photo,s.trade+" ("+s.name+")","(max-width:760px) 92vw, 560px",true)+
       '<figcaption><span>'+esc(t.photo_note)+'</span><span>'+icon("ruler")+esc(t.adult_size)+' <bdi>'+s.size+'</bdi></span></figcaption></figure>'+
-      '<div class="specimen-text"><p class="eyebrow">'+esc(t["filter_"+s.group])+'</p><h1 dir="ltr">'+esc(s.trade)+'</h1>'+
+      '<div class="specimen-text"><p class="eyebrow">'+esc(t["filter_"+s.group])+'</p><h1 dir="ltr">'+esc(p.label)+'</h1>'+
       '<p class="latin"><i dir="ltr">'+esc(s.name)+'</i>'+
       (aliases[s.id]?'<span>'+esc(t.also)+' <bdi>'+esc(aliases[s.id])+'</bdi></span>':'')+'</p>'+
       '<a class="grade-jump" href="#detail-options">'+esc(t.choose)+icon("arrow")+'</a>'+
@@ -102,11 +125,12 @@ window.LAWNCAM_PAGES = (function () {
       '<div class="grade-options" id="detail-options" tabindex="-1" role="group" aria-label="'+esc(t.sizes)+'">'+
       ["s","m","l","mix"].map(k=>'<button type="button" aria-pressed="false">'+esc(t["size_"+k])+'</button>').join("")+'</div>'+
       '<div class="detail-actions"><button class="btn btn-primary" type="button" id="detail-add" disabled>'+esc(t.choose)+'</button>'+
-      '<a class="more-link ask-fish" data-chat="fish" hidden target="_blank" rel="noopener">'+icon("chat")+esc(t.quick_wa)+'</a></div>'+
-      link("/stock-list/",t.hero_cta,"more-link fish-stock")+'</div></div></div></article>'+
+      '<a class="more-link ask-fish" data-chat="fish" hidden target="_blank" rel="noopener">'+icon("chat")+esc(t.single_wa)+'</a></div>'+
+      link("/stock-list/",t.hero_cta,"more-link fish-stock")+
+      '<p class="batch-note">'+icon("chat")+esc(t.proof)+'</p></div></div></div></article>'+
       '<section class="compare"><div class="wrap"><div class="related-head"><h2>'+esc(t.compare)+'</h2>'+
       link("/stock-list/#fish",t.all_catalog,"more-link full-list")+'</div><div class="siblings">'+similar+'</div>'+
       '<div class="other-links"><strong>'+esc(t.more_species)+'</strong>'+more+link("/shipping/",t.shipping_link)+'</div></div></section>';
   }
-  return {groups, routes, highlights, anchor, url, href, page, render, detail, matches, searchName};
+  return {groups, routes, highlights, anchor, url, href, page, render, detail, matches, searchName, purchaseLine};
 })();

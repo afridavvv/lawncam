@@ -68,9 +68,30 @@ function checkSearch() {
       ["Demasoni 5–8 cm","demasoni"],["红斑马 6厘米","redzebra"],["Blue Dolphin",""]]) {
     assert.equal(list.filter(f=>pages.matches(f,query,dict.zh)).map(f=>f.id).join(","),id,query);
   }
+  for (const [query,name,size,qty] of [
+    ["Demasoni 5cm x 20","Demasoni","m","20"],
+    ["Demasoni 5cmx20","Demasoni","m","20"],
+    ["电光蓝 5-8 厘米 20尾","电光蓝","","20"],
+    ["Yellow Lab 50 mm","Yellow Lab","m",""],
+    ["Red Zebra 80mm × 7","Red Zebra","l","7"],
+    ["Demasoni 5 to 8 cm","Demasoni","",""],
+    ["Demasoni 5 cm - 8 cm","Demasoni","",""],
+    ["Demasoni 5~8cm","Demasoni","",""],
+    ["Blue Dolphin 4,5 cm 12 pcs","Blue Dolphin","s","12"],
+    ["Blue Dolphin ٢ سم × ١٠","Blue Dolphin","","10"]
+  ]) {
+    const item=pages.purchaseLine(query);
+    assert.equal(item.name,name,query);
+    assert.equal(item.size,size,query);
+    assert.equal(item.qty,qty,query);
+  }
   for(const translated of Object.values(dict)){
     assert.ok(translated.stock_example && translated.stock_example!==translated.example);
-    for(const fish of list)assert.ok(translated["about_"+fish.id]);
+    for(const fish of list) {
+      assert.ok(translated["about_"+fish.id]);
+      const profile=pages.page(pages.detail(fish.id),translated);
+      assert.ok(pages.matches(fish,profile.label,translated),profile.label);
+    }
     for(const group of ["mbuna","peacock","hap"]){
       const term=translated["filter_"+group];
       assert.deepEqual(list.filter(s=>pages.matches(s,term,translated)),list.filter(s=>s.group===group));

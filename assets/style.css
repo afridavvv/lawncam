@@ -882,3 +882,43 @@ html[data-route="/fish/electra/"] .specimen-photo img {aspect-ratio:1.34}
  .stock-example summary{font-size:.9rem}
  .specimen-text h1{font-size:clamp(1.72rem,7.2vw,2.4rem)}
 }
+
+/* Quote review and freight options */
+.intent {display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:12px 0 20px;padding:16px 18px;border:1px solid #b3d9d4;border-radius:16px;color:#064d54;background:#eaf6f2}
+.intent div {min-width:0;overflow-wrap:anywhere}
+.intent p {margin:3px 0 0;font-size:.93rem}
+.decision {overflow-y:auto;overflow-wrap:anywhere}
+.decision h2 {padding-inline-end:40px;font-size:clamp(1.35rem,3.2vw,1.9rem)}
+.decision .btn,.decision .text-link,.intent .btn,#contact-freight,#unsent button {white-space:normal;height:auto;min-height:44px;line-height:1.35}
+.decision .btn-block {margin-top:10px}
+.buyer-group,#line-query {background:#eaf6f2;border-radius:14px;padding:12px 16px;color:#085356;margin-top:12px}
+.buyer-group:first-child {background:#f4f1ea;color:#163749}
+.buyer-group .review-row {padding-block:5px;font-size:.91rem}
+.buyer-group .review-row:last-child {border-bottom:none}
+.buyer-group bdi {font-weight:650;min-width:0}
+#line-query {font-weight:700;margin-bottom:8px}
+#line-form {display:grid;gap:14px;min-width:0;margin-top:14px}
+#line-form label {font-weight:600;color:var(--ink);min-width:0}
+#line-form input,#line-form select {display:block;width:100%;min-width:0;min-height:46px;border-radius:10px;padding:9px 11px;border:1px solid #8ea7aa;background:white;color:var(--ink);font:inherit;font-size:16px;margin-top:5px}
+#line-form input[readonly] {font-weight:600;background:#f5f7f7}
+#unsent,#unsent-summary,.batch-note {overflow-wrap:anywhere}
+#unsent-summary {margin-block:6px 14px}
+#air-list:not([hidden]) {margin-top:23px;line-height:1.4;max-width:100%;height:auto;min-height:48px;padding:14px 22px}
+#air-list:not([hidden]) + .info-actions {margin-top:12px}
+.shipping-head .info-actions a,.shipping-head .air-ask,.c-whatsapp .c-label {white-space:normal;overflow-wrap:anywhere}
+.shipping-head .air-ask {display:inline-flex;line-height:1.5;max-width:100%;gap:6px}
+.air-ask .ico,.batch-note .ico {flex:none}
+#air-cancel {margin-inline:auto}
+#air-expiry {margin-block:10px}
+#contact-freight:not([hidden]) {display:flex;margin:24px auto 0;max-width:100%}
+.batch-note {font-size:.92rem;line-height:1.55;display:flex;gap:9px;align-items:center;color:#23545b;margin:15px 0 0}
+.c-whatsapp .c-label {letter-spacing:.04em}
+@media(max-width:760px){
+ .decision {padding:21px 18px}
+ .decision h2 {padding-inline-end:38px}
+ .batch-note {order:7}
+ .intent {padding:14px}
+ .intent button,#air-list:not([hidden]),#contact-freight:not([hidden]) {width:100%}
+ .shipping-head .info-actions {flex-wrap:wrap}
+ .shipping-head .air-ask {font-size:.94rem}
+}

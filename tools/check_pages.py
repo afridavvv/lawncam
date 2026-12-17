@@ -66,7 +66,11 @@ def check(folder):
             assert len(cards) == {"/": 3, "/stock-list/": 12}.get(route, 0), here
             labels = [tag.get("aria-label") for tag in page.get("button") if "data-add" in tag]
             assert len(labels) == len(cards) == len(set(labels)) and all(labels), here
+            assert any(a.get("href", "").startswith("tel:") for a in page.get("a")), here
+            assert any(a.get("href", "").startswith("mailto:") for a in page.get("a")), here
             if cards:
+                assert not page.get("template"), here
+                assert len([img for img in page.get("img") if img.get("width")=="640" and img.get("loading")=="lazy"]) >= len(cards), here
                 details=[x["href"] for x in page.get("a") if x.get("class")=="detail-link"]
                 assert len(set(details))==len(cards), here
             if "/fish/" in route:

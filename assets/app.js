@@ -197,6 +197,7 @@
     $("#empty-reason").textContent=t(outside?"other_group":"nothing").replace("{n}",matches.length);
     $("#across-groups").hidden=!outside;
     $("#ask-other").hidden=outside || !query || !!found.length;
+    linePreview(query,found);
     $("#size-match").hidden=!found.length || pages.searchName(query)===query;
     $("#reset-search").textContent=t(route==="/"?"restore_featured":"reset_search");
     $("#reset-search").hidden=!query && filter==="all";
@@ -215,6 +216,60 @@
       btn.textContent=t(yes?"added":"add_to_order");
       btn.setAttribute("aria-label",btn.textContent+" · "+s.trade);
     });
+  }
+  function linePreview(query,found) {
+    const parsed=pages.purchaseLine(query);
+    const eligible=parsed.structured && found.length===1;
+    $("#purchase").hidden=!eligible;
+    $("#line-open").onclick=null;
+    if (!eligible) return;
+    $("#line-species").textContent=found[0].trade;
+    $("#line-summary").textContent=[parsed.length,parsed.qty && t("col_qty")+" · "+parsed.qty].filter(Boolean).join("  /  ");
+    $("#line-open").onclick=()=>reviewLine(query,found[0]);
+  }
+  function reviewLine(query,fish,fromEditor=false) {
+    if (sending) return;
+    const part=pages.purchaseLine(query),name=$("#line-name"),qty=$("#line-qty"),grade=$("#line-grade");
+    const sheet=$("#line-review"),error=$("#line-error");
+    $("#line-query").textContent=query;
+    $("#line-note").textContent=t(part.range || (part.length&&!part.size)?"line_range":"line_hint");
+    name.readOnly=!!fish;
+    name.value=fish?fish.trade:part.name;
+    grade.replaceChildren(el("option",{value:"",disabled:""},t("choose")));
+    for(const key of sizes) grade.appendChild(el("option",{value:key},t("size_"+key)));
+    grade.value=part.size;
+    qty.value=part.qty;
+    error.hidden=true;
+    function warn(text){error.textContent=text;error.hidden=false;}
+    $("#line-form").onsubmit=function(event){
+      event.preventDefault();
+      if (sending || !sheet.open) return;
+      quotes.sync();
+      const raw=name.value.trim();
+      if (!raw || pages.purchaseLine(raw).structured) return warn(t("line_name"));
+      if (!validCount(qty)) return warn(t("qty_error"));
+      if (!sizes.includes(grade.value)) return;
+      const known=fish || SPECIES.find(s=>[s.trade,s.name,s.trade+" ("+s.name+")"].some(n=>n.toLowerCase()===raw.toLowerCase()));
+      if (!fish && known && !window.confirm(t("same_name").replace("{fish}",known.trade))) return;
+      const row={id:known?.id||"other",custom:known?"":raw,size:grade.value,qty:qty.valueAsNumber};
+      if (cart.some(c=>same(c,row)&&c.size===row.size)) return warn(t("line_exists"));
+      if (fromEditor) {unstage();renderSpeciesSelect();}
+      cart.push(row);
+      saveCart();syncGrade(row.id);renderCart();renderFish();
+      track("quote_add",{species:row.id});track("line_confirmed");
+      sheet.close();
+      const field=$("#cart-body").lastElementChild.querySelector("input");
+      field.focus({preventScroll:true});field.scrollIntoView({block:"center"});
+    };
+    sheet.onclose=()=>{
+      if (sheet.open) return;
+      $("#line-form").reset();
+      $("#line-form").onsubmit=null;
+      $("#line-query").textContent="";
+    };
+    sheet.showModal();
+    (name.readOnly ? !grade.value?grade:qty : name).focus();
+    track("line_review");
   }
   function rememberFilter(){
     var query=$("#fish-search").value;
@@ -240,6 +295,7 @@
     $("#ask-other").onclick=function(){
       const query=$("#fish-search").value.trim();
       if (!query || sending) return;
+      if (pages.purchaseLine(query).structured) return reviewLine(query,null);
       // Stage, never auto-submit or silently replace an unfinished custom row.
       if (!staged) {
         $("#add-species").value="other";
@@ -273,6 +329,11 @@
     var b = e.target.closest("[data-add]");
     if (b) {
       var id = b.dataset.add;
+      const query=$("#fish-search").value;
+      if (pages.purchaseLine(query).structured && !cart.some(c=>c.id===id)) {
+        reviewLine(query,SPECIES.find(f=>f.id===id));
+        return;
+      }
       addItem(id);
       if (!b.isConnected) $("[data-add='"+id+"']").focus({preventScroll:true});
     }
@@ -463,6 +524,7 @@
     const name=id==="other"?$("#add-other").value.trim():"";
     if (id==="other") {
       if (!name) {$("#add-other").focus();return;}
+      if (pages.purchaseLine(name).structured) return reviewLine(name,null,true);
       const catalog=SPECIES.find(s=>[s.trade,s.name,s.trade+" ("+s.name+")"].some(x=>x.toLowerCase()===name.toLowerCase()));
       if (catalog) {
         if (!window.confirm(t("same_name").replace("{fish}",catalog.trade))) {
@@ -547,7 +609,7 @@
       summary[name]=(summary[name]||0)+1;
       tabState("metrics",summary);
     }
-    if (!CFG.preview && /^(stock|quote)_(start|review|submit|retry|success|failed|shared|recovered)$|^(freight_review|catalog_custom|whatsapp_click)$/.test(name)) {
+    if (!CFG.preview && /^(stock|quote)_(start|review|submit|retry|success|failed|shared|recovered)$|^(freight_review|catalog_custom|whatsapp_click|buyer_compare|draft_resumed|line_review|line_confirmed|stock_to_quote|quote_add|quote_revised)$/.test(name)) {
       const counts=tabState("funnel")||{};
       counts[name]=(Number(counts[name])||0)+1;
       tabState("funnel",counts);
@@ -586,7 +648,7 @@
     var quote = type === "quote";
     var key = JSON.stringify([fields,quote ? publicRows() : []]);
     if (pending[type]?.key===key && (!quote || !differentList(pending[type]))) return pending[type];
-    const previous=quote && sameBuyer(pending.quote,fields) ? pending.quote.ref : null;
+    const previous=quote && relatedQuote(fields);
     var ref = orderRef().replace("LC-",quote ? "LC-" : "LQ-");
     var subject = quote ? "LAWNCAM quote request " + ref + " - " + (fields.company || fields.name)
                         : "LAWNCAM stock list request " + ref;
@@ -595,6 +657,8 @@
       "Email: " + fields.email, "Phone/WhatsApp: " + (fields.phone || "-"),
       "Country: " + fields.country, "Website language: " + lang
     ].join("\n");
+    // Only a canonical route, never the search term, query string or referrer.
+    if (pages.routes.includes(route)) text+="\n\nWebsite page: "+pages.url(lang,route);
     if (previous) text+="\n\nPrevious request reference: "+previous;
     return {fields:{...fields},rows:quote?cart.map(row=>({...row})):[],lang:lang,
       key:key, ref:ref, subject:subject + " ("+fields.country+")", text:text, email:fields.email};
@@ -640,6 +704,76 @@
     // Recreating a removed row is a new request even with identical quantities.
     return JSON.stringify(publicRows())!==JSON.stringify(JSON.parse(data.key)[1]) ||
       cart.some((row,i)=>row.uid!==data.rows[i]?.uid);
+  }
+  // Retrying a frozen request can acknowledge every row without sending the
+  // buyer's edited destination, date or notes. Keep those edits tab-local.
+  function changedFields(data,fields) {
+    return [...new Set([...Object.keys(fields), "mixed"])].filter(k=>fields[k]!==data.fields[k]);
+  }
+  function revisionFor(data,form) {
+    const fields=readDetails(form);
+    if (!sameBuyer(data,fields) || !changedFields(data,fields).length) return null;
+    return {ref:data.ref,fields,rows:(cart.length?publicRows():data.rows).map(({id,custom,size,qty})=>({id,custom,size,qty}))};
+  }
+  function saveRevision(edit) {
+    if (!edit) return;
+    const items=tabState("revisions")||[];
+    tabState("revisions",[edit,...items.filter(v=>v.ref!==edit.ref)]);
+    renderRevisions();
+  }
+  function renderRevisions() {
+    const box=$("#unsent"),items=tabState("revisions")||[];
+    // A reload can flush the cart in pagehide before the Web Lock promise
+    // settles. Reconcile only after both halves of that exact draft are back.
+    const active=tabState("editing");
+    if (active && items[0]?.ref===active.ref &&
+        !changedFields(items[0],readDetails($("#order-form"))).length &&
+        items[0].rows.every(r=>cart.some(c=>same(c,r)&&c.size===r.size&&c.qty===r.qty))) {
+      items.shift();
+      tabState("revisions",items.length?items:null);
+    }
+    box.hidden=!items.length;
+    const edit=items[0],status=$("#unsent-status"),summary=$("#unsent-summary");
+    status.textContent=summary.textContent="";
+    $("#drop-draft").onclick=$("#resume-draft").onclick=null;
+    if (!edit) return;
+    status.textContent=t("edit_saved").replace("{ref}",edit.ref);
+    summary.textContent=[summaryFor(edit.rows),edit.fields.airport,edit.fields.date].filter(Boolean).join(" · ");
+    function remove() {
+      tabState("revisions",items.length>1?items.slice(1):null);
+      renderRevisions();
+    }
+    $("#drop-draft").onclick=function(){
+      if (window.confirm(t("edit_discard")+"?")) remove();
+    };
+    $("#resume-draft").onclick=async function(){
+      await quotes.idle();quotes.sync();
+      if (sending || (tabState("revisions")||[])[0]?.ref!==edit.ref) return;
+      const form=$("#order-form"),fields=readDetails(form);
+      const differs=Object.keys(fields).some(k=>fields[k] && fields[k]!==edit.fields[k]);
+      const conflict=cart.some(c=>!edit.rows.some(r=>same(c,r) && c.size===r.size && c.qty===r.qty));
+      if (conflict || differs || pending.quote || staged) {
+        status.textContent=t("edit_conflict");
+        return;
+      }
+      for (const row of edit.rows) {
+        if (!cart.some(c=>same(c,row)&&c.size===row.size)) cart.push({...row});
+      }
+      for (const [k,v] of Object.entries(edit.fields)) {
+        if (k==="mixed") form.elements.mixed.checked=!!v;
+        else form.elements[k].value=v;
+      }
+      draft(form,"save");checkDate();validateText(form);
+      tabState("editing",{ref:edit.ref,fields:edit.fields});
+      clearReceipt("quote");saveCart();
+      await quotes.idle();
+      renderRevisions();renderCart();renderFish();
+      track("draft_resumed");jumpTo("order-form");
+    };
+  }
+  function relatedQuote(fields) {
+    const prior=pending.quote||tabState("editing");
+    return sameBuyer(prior,fields)?prior.ref:null;
   }
   function sameBuyer(data,fields) {
     return !!data?.fields && ["name","email","company","phone"].every(k=>data.fields[k]===fields[k]);
@@ -728,6 +862,51 @@
     ui.msg.replaceChildren(el("span",{class:"receipt-head"},label),el("span",{class:"receipt-info"},info),line);
     if (type==="quote") updateRetryLabel();
   }
+  function reuseBuyer(data,button) {
+    if (sending) return;
+    const form=$("#order-form"),now=readDetails(form),next=data.fields;
+    const sheet=$("#buyer-choice"),notice=$("#buyer-notice");
+    const sameContact=now.email===next.email && now.country===next.country;
+    function finish(use) {
+      if (sheet.open) sheet.close();
+      if (use) {
+        $("#buyer-notice").hidden=true;
+        // Apply both requested fields together. Do not retain another person's
+        // contact details or silently keep an airport from a different shipment.
+        const changes={company:"",name:"",phone:"",airport:"",email:next.email,country:next.country};
+        for (const [key,val] of Object.entries(changes)) form.elements[key].value=val;
+        form.elements.email.dispatchEvent(new Event("input",{bubbles:true}));
+        validateText(form);
+      }
+      notice.textContent=t(use||sameContact?"buyer_used":"buyer_old");
+      notice.hidden=false;
+      button.hidden=true;
+      button.onclick=null;
+      track("stock_to_quote");
+      jumpTo(cart.length?"order-form":"fish");
+      if (cart.length && use) form.elements.name.focus();
+    }
+    if (sameContact) return finish(false);
+    if (!["company","name","phone","airport","email","country"].some(key=>now[key])) return finish(true);
+    const panel=$("#buyer-compare");
+    panel.replaceChildren();
+    for(const [label,values] of [["details_title",now],["stock_link",next]]) {
+      const block=el("div",{"class":"buyer-group"});
+      block.append(el("b",{},t(label)));
+      for(const key of ["name","company","email","country","airport","phone"]) {
+        if (!values[key] || (values===next && key==="phone")) continue;
+        const row=el("div",{"class":"review-row"});
+        row.append(el("span",{},t("f_"+key)),el("bdi",{dir:"auto"},values[key]));
+        block.append(row);
+      }
+      panel.append(block);
+    }
+    $("#buyer-keep").onclick=()=>finish(false);
+    $("#buyer-use").onclick=()=>finish(true);
+    sheet.onclose=()=>{panel.replaceChildren();$("#buyer-use").onclick=$("#buyer-keep").onclick=null;};
+    sheet.showModal();
+    track("buyer_compare");
+  }
   function receipt(type, data, ok) {
     var ui = channel(type), p = ui.prefix;
     if (ok) showReceipt(type,data);
@@ -751,20 +930,7 @@
     } else {
       const reuse=$("#reuse-details");
       reuse.hidden=!ok;
-      reuse.onclick=ok?function(){
-        var form=$("#order-form");
-        for (const name of ["email","country"]) {
-          const field=form.elements[name];
-          if (!field.value.trim()) {
-            field.value=data.fields[name];
-            field.dispatchEvent(new Event("input",{bubbles:true}));
-          }
-        }
-        reuse.hidden=true;
-        reuse.onclick=null;
-        track("stock_to_quote");
-        jumpTo(cart.length?"order-form":"fish");
-      }:null;
+      reuse.onclick=ok?()=>reuseBuyer(data,reuse):null;
     }
     $(p+"wa").hidden = ok || !WA;
     $(p+"mail").hidden = ok;
@@ -808,7 +974,14 @@
     const fields=type==="stock"?stockDetails():readDetails(ui.form);
     const unchanged=JSON.stringify(fields)===JSON.stringify(data.fields);
     keepPending(type,null);
-    if (!unchanged) return;
+    if (!unchanged) {
+      if(type==="quote") {
+        saveRevision(revisionFor(data,ui.form));
+        clearReceipt(type);
+        if (sameBuyer(data,fields)) showReceipt(type,data);
+      }
+      return;
+    }
     clearReceipt(type);
     started[type]=false;
     if (type==="quote") $("#sync-note").hidden=!cart.length;
@@ -827,6 +1000,8 @@
     var ui = channel(type), data = original || payload(type,fields);
     var isQuote = type==="quote";
     var retry=!!original || data===pending[type];
+    const revisionRef=isQuote && !retry && relatedQuote(fields);
+    const revision=isQuote && retry && revisionFor(data,ui.form);
     forgetReceipt(type);
     keepPending(type,data);
     draft(ui.form,"save");
@@ -875,8 +1050,11 @@
     }
     if (ok) {
       keepPending(type,null);
+      if (isQuote) $("#buyer-notice").hidden=true;
       started[type]=false;
       if (isQuote) {
+        saveRevision(revision);
+        tabState("editing",null);
         $("#review-body").replaceChildren();
         $("#sync-note").hidden=!cart.length;
       }
@@ -898,6 +1076,7 @@
     if (!shared) {
       track(type+(ok?"_success":"_failed"));
       if (ok && retry) track(type+"_recovered");
+      if (ok && !retry && isQuote && revisionRef) track("quote_revised");
     }
     ui.msg.scrollIntoView({block:"center"});
   }
@@ -916,6 +1095,7 @@
     checkDate();
     if (pending.quote) updateRetryLabel();
     if (dialog.open) checkOriginal(replay);
+    if ($("#freight-review").open) renderFreightMessage();
   }
   window.addEventListener("focus",refreshDateRules);
   document.addEventListener("visibilitychange",()=>{if (!document.hidden) refreshDateRules();});
@@ -977,8 +1157,23 @@
     const box=$("#review-body");
     box.replaceChildren();
     if (snapshot && differentList(snapshot)) box.appendChild(el("p",{class:"sync-note"},t("changed_list").replace("{ref}",snapshot.ref)));
-    if (!snapshot && sameBuyer(pending.quote,fields)) {
-      box.appendChild(el("p",{class:"sync-note"},t("prev_ref")+" · "+pending.quote.ref));
+    if (snapshot) {
+      const current=readDetails($("#order-form"));
+      const changes=changedFields(snapshot,current);
+      if (changes.length) {
+        const note=el("div",{class:"change-alert"});
+        note.append(el("b",{},t("edit_diff")));
+        for(const k of changes) {
+          const value=v=>k==="mixed"?(v?"✓":"—"):(v||"—");
+          const row=el("div",{"class":"review-row"});
+          row.append(el("span",{},t(k==="mixed"?"mix_boxes":"f_"+k)),
+            el("bdi",{dir:"auto"},value(fields[k])+" → "+value(current[k])));
+          note.append(row);
+        }
+        box.append(note);
+      }
+    } else if (relatedQuote(fields)) {
+      box.appendChild(el("p",{class:"sync-note"},t("prev_ref")+" · "+relatedQuote(fields)));
     }
     rows.forEach(function(c) {
       const row=el("div",{"class":"review-row"});
@@ -1237,10 +1432,16 @@
     unstage();
     gate.clear();
     started={};
+    $("#buyer-notice").hidden=true;
+    $("#line-query").textContent="";
+    $("#line-form").reset();
     tabState("catalog",null);
     if ($("#fish-search")) { $("#fish-search").value=""; setFilter("all"); }
     renderSpeciesSelect();
     $("#sync-note").hidden=true;
+    tabState("editing",null);
+    tabState("revisions",null);
+    renderRevisions();
     tabState("metrics",null);
     tabState("funnel",null);
     $("#privacy").close();
@@ -1261,29 +1462,41 @@
 
   // ---------- contact ----------
   function updateFreight() {
-    const button=$("#air-list"), sheet=$("#freight-review");
+    const sheet=$("#freight-review");
     if (sheet.open) sheet.close();
-    if (!button) return;
-    button.hidden=!WA || !cart.length || !cart.every(row=>row.size && isQty(row.qty));
-    button.onclick=function(){
-      if (quotes.sync() || sending || button.hidden) return;
-      const form=$("#order-form").elements;
-      const airport=$("#air-destination");
-      airport.value=form.airport.value.trim();
-      const date=form.date.value;
-      $("#air-date").checked=false;
-      $("#air-date-choice").hidden=!date || date<todayInMalawi();
-      $("#air-date-choice bdi").textContent=date;
-      renderFreightMessage();
-      sheet.showModal();
-      if (!airport.value) airport.focus();
-      track("freight_review",{destination:!!airport.value});
-    };
+    const ready=!!WA && cart.length>0 && cart.every(row=>row.size && isQty(row.qty));
+    const full=$(".shipping-head .info-actions a[href='#order']");
+    if (full) {
+      full.classList.toggle("btn-primary",!ready);
+      full.classList.toggle("btn-ghost",ready);
+      full.firstChild.textContent=t(ready?"quote_full":"freight");
+    }
+    for(const button of [$("#air-list"),$("#contact-freight")]) {
+      if (!button) continue;
+      button.hidden=!ready;
+      button.textContent=ready?t("air_list")+" · "+totals():"";
+      button.onclick=function(){
+        if (quotes.sync() || sending || button.hidden || sheet.open) return;
+        const form=$("#order-form").elements;
+        const airport=$("#air-destination");
+        airport.value=form.airport.value.trim();
+        $("#air-date").checked=false;
+        $("#air-date-choice bdi").textContent=form.date.value;
+        renderFreightMessage();
+        sheet.showModal();
+        if (!airport.value) airport.focus();
+        track("freight_review",{destination:!!airport.value});
+      };
+    }
   }
   function renderFreightMessage(){
     const form=$("#order-form").elements;
     const airport=$("#air-destination").value.trim();
     const date=form.date.value;
+    const expired=!!date && date<todayInMalawi();
+    const needsChoice=expired && $("#air-date").checked;
+    $("#air-expiry").hidden=!needsChoice;
+    $("#air-date-choice").hidden=expired || !date;
     const lines=[t("air_intro")];
     if (airport) lines.push(t("f_airport")+" · "+airport);
     if ($("#air-date").checked && date && date>=todayInMalawi()) lines.push(t("f_date")+" · "+date);
@@ -1294,8 +1507,8 @@
     const link=$("#freight-send");
     $("#freight-body").textContent=message;
     $("#air-prompt").hidden=!!airport;
-    link.setAttribute("aria-disabled",String(!airport));
-    if (!airport) {
+    link.setAttribute("aria-disabled",String(!airport || needsChoice));
+    if (!airport || needsChoice) {
       link.removeAttribute("href");
       delete link.dataset.sample;
       return;
@@ -1303,6 +1516,12 @@
     link.href=CFG.preview?"#preview":waLink(message);
     if (CFG.preview) {link.dataset.sample=message;link.removeAttribute("target");}
   }
+  $("#air-cancel").onclick=()=>$("#freight-review").close();
+  $("#skip-air-date").onclick=function(){
+    $("#air-date").checked=false;
+    renderFreightMessage();
+    $("#freight-send").focus();
+  };
   $("#air-destination").oninput=renderFreightMessage;
   $("#air-date").onchange=renderFreightMessage;
   function saveDestination(){
@@ -1320,6 +1539,12 @@
       return;
     }
     renderFreightMessage();
+    if (!this.hasAttribute("href")) {
+      e.preventDefault();
+      e.stopPropagation();
+      $("#skip-air-date").focus();
+      return;
+    }
     saveDestination();
   };
   $("#freight-edit").onclick=function(){
@@ -1328,6 +1553,7 @@
     jumpTo("order-form");
   };
   $("#freight-review").onclose=function(){
+    if (this.open) return;
     $("#freight-body").textContent="";
     $("#air-destination").value="";
     $("#air-date-choice bdi").textContent="";
@@ -1344,6 +1570,9 @@
         (fish?"fish":route==="/shipping/"?"air":"stock");
       var grade=$(modal?"#size-options":"#detail-options")?.dataset.grade;
       var text=t("wa_text");
+      if (link.classList.contains("c-whatsapp")) {
+        link.querySelector(".c-label").textContent=t(fish?"single_wa":topic==="air"?"air_route":"c_whatsapp");
+      }
       if (topic==="fish" && fish) {
         text=t("wa_fish").replace("{fish}",fish.trade+" ("+fish.name+")"+(grade?" · "+t("size_"+grade):""));
       } else if (topic==="air" || topic==="issue") text=t("wa_"+topic);
@@ -1594,6 +1823,7 @@
     const type=selector==="#quick"?"stock":"quote";
     form.addEventListener("input",function(){ begin(type); });
     form.addEventListener("input",function(e) {
+      if(type==="quote") $("#buyer-notice").hidden=true;
       if (e.target.name && e.target.name!=="botcheck") {
         draft(form,"save");
         if(e.target.type==="email") e.target.setCustomValidity("");
@@ -1609,9 +1839,10 @@
   });
   document.addEventListener("click", function(e) {
     var link=e.target.closest("a[data-topic],#stock-wa,#order-wa");
-    if (link) track("whatsapp_click",{topic:link.dataset.topic||"retry"});
+    if (link && link.hasAttribute("href") && !e.defaultPrevented) track("whatsapp_click",{topic:link.dataset.topic||"retry"});
   });
   function resume() {
+    renderRevisions();
     ["quote","stock"].forEach(function(type){
       var prev=pending[type];
       try { prev=prev||JSON.parse(sessionStorage.getItem(pendingKey(type))); } catch(e) {}

@@ -87,7 +87,9 @@ function analyticsHead() {
   return out.join("\n");
 }
 
-const fishCards = (t, code, route) => (route==="/"?pages.highlights():SPECIES).map((s) => ctx.window.fishCardHTML(s, t, false, code)).join("\n");
+const fishCards = (t, code, route) => (route==="/"?pages.highlights():SPECIES).map((s) => ctx.window.fishCardHTML(s, t, false, code)
+  // Render responsive native lazy images even if the browser cannot start app.js.
+  .replace(/<template>(.*?)<\/template>\s*<noscript>.*?<\/noscript>/g,"$1")).join("\n");
 
 function render(code, route) {
   const t = Object.assign({}, I18N.en, I18N[code]);
@@ -134,6 +136,15 @@ function render(code, route) {
     `<a class="backup-address" href="mailto:${esc(CFG.email)}">${esc(CFG.email)}</a>`);
   if (CFG.email) html = html.replace('<a id="footer-email" dir="ltr" href="#contact"></a>', `<a id="footer-email" dir="ltr" href="mailto:${esc(CFG.email)}">${esc(CFG.email)}</a>`);
   html = html.replace('<span id="footer-address"></span>', `<span id="footer-address">${esc(CFG.address || "")}</span>`);
+  const contacts=[
+    ["c_email","i-mail",CFG.email,"mailto:"+CFG.email],
+    ["c_phone","i-phone",CFG.phone,"tel:"+String(CFG.phone).replace(/\s/g,"")],
+    ["c_address","i-pin",CFG.address,""]
+  ].filter(([, ,val])=>val).map(([key,icon,val,href])=>{
+    const tag=href?"a":"div";
+    return `<${tag} class="c-item"${href?' href="'+esc(href)+'"':''}><span class="c-ico"><svg class="ico" aria-hidden="true"><use href="#${icon}"></use></svg></span><span class="c-label">${esc(t[key])}</span><span class="c-val" dir="ltr">${esc(val)}</span></${tag}>`;
+  });
+  html=html.replace('<div class="contact" id="contact-list"></div>','<div class="contact" id="contact-list">'+contacts.join("")+'</div>');
   html = html.replace('<div class="grid" id="fish-grid"></div>', `<div class="grid" id="fish-grid">\n${fishCards(t,code,route)}\n</div>`);
   html=html.replace(/((?:src|href)="\/assets\/[^"]+\.(?:js|css))"/g, '$1?v='+revision+'"');
   const dir = path.join(OUT, pages.url(code,route));

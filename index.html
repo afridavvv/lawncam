@@ -137,7 +137,7 @@
         <details class="stock-example">
           <summary data-i18n="stock_example"></summary>
           <div class="sample-row">
-            <div><small data-i18n="sample_date"></small><bdi>2026-01-15</bdi></div>
+            <div><small data-i18n="sample_date"></small><bdi>YYYY-MM-DD</bdi></div>
             <div><small data-i18n="col_species"></small><bdi>Demasoni</bdi></div>
             <div><small data-i18n="col_size"></small><span data-i18n="size_m"></span></div>
             <div><small data-i18n="sample_rate"></small><span data-i18n="pending_rate"></span></div>
@@ -175,6 +175,10 @@
           <div class="catalog-links"><a id="catalog-all" href="/stock-list/#fish"><span data-i18n="all_catalog"></span> <svg class="ico flip" aria-hidden="true"><use href="#i-arrow"/></svg></a><a id="catalog-stock" href="/stock-list/" data-i18n="hero_cta"></a><a href="#order-form" data-i18n="nav_order"></a></div>
         </div>
         <p id="size-match" class="match-info" data-i18n="match_note" hidden></p>
+        <div id="purchase" class="intent" hidden>
+          <div><b id="line-species" dir="auto"></b><p id="line-summary"></p></div>
+          <button class="btn btn-dark btn-small" id="line-open" type="button" data-i18n="line_review"></button>
+        </div>
         <div id="empty-search" hidden><button type="button" id="ask-other" hidden class="btn btn-dark btn-small" data-i18n="ask_other"></button><p id="empty-reason" data-i18n="nothing"></p><button type="button" id="across-groups" class="btn btn-dark btn-small" data-i18n="see_matches" hidden></button><a href="#contact" class="more-link" data-i18n="nav_contact"></a></div>
         <div class="grid" id="fish-grid"></div>
         <p class="grid-cta"><a href="#quick" class="btn btn-dark" data-i18n="catalog_cta">Ask for our stock list and prices</a></p>
@@ -391,8 +395,17 @@
             </div>
             <div class="privacy-line"><span data-i18n="privacy_note"></span> <button type="button" class="text-link privacy-open" data-i18n="privacy"></button></div>
 
+            <p class="sync-note" id="buyer-notice" role="status" hidden></p>
             <p id="past-order" role="status" class="change-alert" data-i18n="expired" hidden></p>
             <p class="form-msg" id="form-msg" role="status"></p>
+            <div id="unsent" class="change-alert" hidden>
+              <p role="status" id="unsent-status"></p>
+              <p id="unsent-summary"></p>
+              <div class="after-actions">
+                <button type="button" id="resume-draft" class="btn btn-dark btn-small" data-i18n="edit_resume"></button>
+                <button type="button" class="text-link" id="drop-draft" data-i18n="edit_discard"></button>
+              </div>
+            </div>
             <div class="after" id="order-after" hidden>
               <p id="retry-diff" class="change-alert" hidden></p>
               <p id="order-hint" data-i18n="retry_hint"></p>
@@ -430,9 +443,31 @@
           </div>
         </div>
         <div class="contact" id="contact-list"></div>
+        <button type="button" hidden class="btn btn-dark btn-small" id="contact-freight"></button>
       </div>
     </section>
-    <dialog class="sheet" id="freight-review" aria-labelledby="freight-title">
+    <dialog class="sheet decision" id="buyer-choice" aria-labelledby="buyer-heading">
+      <button class="dismiss" type="button" data-i18n-attr="aria-label:close">×</button>
+      <h2 id="buyer-heading" data-i18n="buyer_title"></h2>
+      <div id="buyer-compare"></div>
+      <p class="change-alert" data-i18n="buyer_warn"></p>
+      <button type="button" id="buyer-keep" class="btn btn-dark btn-block" data-i18n="buyer_old"></button>
+      <button type="button" id="buyer-use" class="btn btn-line btn-block" data-i18n="buyer_new"></button>
+    </dialog>
+    <dialog class="sheet decision" id="line-review" aria-labelledby="line-title">
+      <button class="dismiss" type="button" data-i18n-attr="aria-label:close">×</button>
+      <h2 id="line-title" data-i18n="line_review"></h2>
+      <p id="line-query" dir="auto"></p>
+      <p id="line-note" data-i18n="line_hint"></p>
+      <form inert id="line-form" onsubmit="return false">
+        <label><span data-i18n="col_species"></span><input type="text" id="line-name" dir="auto" maxlength="120" required></label>
+        <label><span data-i18n="col_size"></span><select id="line-grade" required></select></label>
+        <label><span data-i18n="col_qty"></span><input id="line-qty" type="number" inputmode="numeric" required min="1" step="1"></label>
+        <p id="line-error" class="change-alert" role="alert" hidden></p>
+        <button type="submit" class="btn btn-primary btn-block" id="line-confirm" data-i18n="line_confirm"></button>
+      </form>
+    </dialog>
+    <dialog class="sheet decision" id="freight-review" aria-labelledby="freight-title">
       <button class="dismiss" type="button" data-i18n-attr="aria-label:close">×</button>
       <h2 id="freight-title" data-i18n="air_list"></h2>
       <div class="freight-fields">
@@ -442,10 +477,15 @@
         <p id="air-prompt" data-i18n="air_need" role="status"></p>
         <label id="air-date-choice" hidden><input type="checkbox" id="air-date"><span data-i18n="add_date"></span> <bdi></bdi></label>
       </div>
+      <div id="air-expiry" class="change-alert" hidden>
+        <p role="alert" data-i18n="air_expired"></p>
+        <button type="button" class="text-link" id="skip-air-date" data-i18n="air_skip"></button>
+      </div>
       <p id="freight-body" dir="auto"></p>
       <div class="after-actions">
-        <button id="freight-edit" type="button" class="btn btn-line btn-small" data-i18n="edit"></button>
+        <button id="freight-edit" type="button" class="btn btn-line btn-small" data-i18n="air_save"></button>
         <a id="freight-send" data-topic="air_list" class="btn btn-wa btn-small" target="_blank" rel="noopener">WhatsApp</a>
+        <button class="dismiss-air text-link" type="button" id="air-cancel" data-i18n="air_cancel"></button>
       </div>
     </dialog>
     <dialog class="sheet" id="privacy" aria-labelledby="privacy-title">
