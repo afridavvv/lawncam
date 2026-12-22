@@ -57,7 +57,9 @@ function seoHead(code, t, route) {
   if (t.fish) crumbs.push({name:t.eb_fish, item:SITE+pages.url(code,"/stock-list/")});
   if (t.label) crumbs.push({name:t.label, item:urlFor(code)});
   const subject = SPECIES.find(fish=>fish.photo===t.image);
-  const alt = subject ? (pages.page(pages.detail(subject.id),I18N[code]).label+" ("+subject.name+")") : t.shipping_title;
+  const cover=route==="/" ? "home" : route==="/stock-list/" ? "stock" : "";
+  const socialImage=cover ? SITE+"/assets/photos/share/"+cover+"-"+code+".jpg" : absolute(photo(t.image,1600));
+  const alt=cover==="home" ? t.hero_title+" · Demasoni" : cover==="stock" ? t.stock_title+" · Deep Water Hap" : subject ? (pages.page(pages.detail(subject.id),I18N[code]).label+" ("+subject.name+")") : t.shipping_title;
   const breadcrumb = {"@context":"https://schema.org","@type":"BreadcrumbList",
     itemListElement:crumbs.map((crumb,i)=>({"@type":"ListItem", position:i+1, ...crumb}))};
   return [
@@ -68,7 +70,9 @@ function seoHead(code, t, route) {
     `  <meta property="og:title" content="${esc(t.title)}">`,
     `  <meta property="og:description" content="${esc(t.meta_desc)}">`,
     `  <meta property="og:url" content="${urlFor(code)}">`,
-    `  <meta property="og:image" content="${esc(absolute(photo(t.image, 1600)))}">`,
+    `  <meta property="og:image" content="${esc(socialImage)}">`,
+    ...(cover ? ['  <meta property="og:image:width" content="1200">','  <meta property="og:image:height" content="630">'] : []),
+    `  <meta name="twitter:image" content="${esc(socialImage)}">`,
     `  <meta property="og:image:alt" content="${esc(alt)}">`,
     `  <meta name="twitter:card" content="summary_large_image">`,
     `  <meta name="twitter:image:alt" content="${esc(alt)}">`,

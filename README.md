@@ -81,11 +81,25 @@ For an authorized delivery test, send one clearly identified stock request and o
 After publication, compare the first 28 days with the previous 28 days. Group Search Console impressions, non-brand queries, clicks and CTR by route and language. Check indexing and the selected canonical URL first. Measure stock list requests and completed quote requests separately from contact button clicks. The optional event hooks use a catalogue result count and species IDs. They omit raw search text and customer details.
 
 
-### Phase eight regression checks
+### Phase eight and nine regression checks
 
-- Paste multiple lines in the catalogue search or open the list editor. Each non-empty line (up to 120 characters) is reviewed individually. Confirmed rows are saved. Skipping a line adds nothing. On closing early, the remaining text stays in the editor on that page only.
+- Paste multiple lines in the catalogue search or open the list editor. Each non-empty line (up to 120 characters) is reviewed individually. Confirmed rows are saved. Skipping a line adds nothing. After a pause the remaining lines and column choices stay in this tab across navigation or reload. Resume or discard them from the order list. Clearing local data or switching buyer clears the batch.
 - Compare 1200, 1,200 and 1 200. Incorrect grouping, decimal counts and amounts in boxes or pairs must never populate a partial count. Verify that blank rows are reused and partially filled rows require confirmation.
 - Check Venustus at 10 cm × 20 and 15 cm × 10. Expect two lines, one species and 30 fish in the review, freight text and simulated email. Repeat with an equivalent length in mm. The merge must show both quantities and the sum.
 - After a failed request change both quantity and airport, retry the original, then submit the edited version. Check its previous reference and reload. There must be no second copy of that edit. Repeat while another tab updates a quantity in flight.
 - The static stock list keeps native lazy images. With JavaScript enabled, only media near the viewport is revealed. Test scrolling, filtering and the static fallback with the main script blocked.
 - Chinese reference labels were cross-checked against [Maylandia lombardoi](https://tropicals.cn/species/maylandia-lombardoi), [Copadichromis borleyi](https://www.fishbase.se/ComNames/scriptlist.php?resultPage=33&script=Chinese) and [Placidochromis electra](https://fishdb.sinica.edu.tw/chi/import_already_pic.php?id=2499). Retain scientific names as the identification reference.
+
+
+### Spreadsheet and purchase review
+
+- Paste tab-separated rows in the batch editor. The first three columns may be species, length with units and fish count. With extra columns or unclear units, select distinct columns for each field. Length is optional. A plain length in a mapped length column uses cm. Skip the header explicitly if present.
+- Check two rows with quantities 20 and 30 followed by extra cells 100 and 150. The preview should total 50 after choosing column 3. Inside one quantity cell, 1 200 remains 1200. For a space-grouped count in free text, use a marker such as x 1 200 or 1 200 pcs.
+- Require an explicit choice for Blue, Fry and Peacock. A buyer can keep the original trade wording for sales to clarify. Use the catalogue entry only after an exact match or a deliberate selection.
+- Preserve <, ≤, > and ≥. Check <5 cm and 5 cm as separate lines. A 10–15 cm range excludes small and medium. Ranges may intersect multiple grades, so confirm the requested grade or split the line. A historical conflict must be corrected before review. Check both the freight preview and the simulated form payload.
+- Pause after the first line of a 20/30/40 batch, reload, check the prompt before freight and quote review, then resume. Expect 90 in all, or 20 if the buyer explicitly uses just the confirmed rows. Check a new buyer and clear-local independently.
+- Session counters include batch_start, batch_pause, batch_discard, batch_skip, batch_partial, batch_complete, line_clarify, line_edit and line_merge. A completed batch may contain skips. Review the counts with successful enquiries and sales feedback. Events contain no pasted cells, contact details or free text. Check the existing analytics configuration before drawing conclusions about aggregate traffic.
+
+### Share cards
+
+The optional renderer in tools/share.cjs uses local brand assets, fonts and credited fish photos. With Playwright and Chrome installed, run node tools/share.cjs to regenerate the 16 committed 1200 × 630 JPEGs after changing homepage or stock page headings. Verify the cards before publishing. The regular Pages build uses the committed cards and requires no browser. The photo credits page lists the original sources and licences for the cropped images.

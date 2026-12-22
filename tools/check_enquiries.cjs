@@ -107,6 +107,40 @@ function checkSearch() {
   assert.equal(pages.targetLength("8+").length,"8+ cm");
   assert.equal(pages.targetLength("5-8").length,"5–8 cm");
   for (const bad of ["8-5","0","-3","25 boxes","10cm x20","a5","1.200"]) assert.equal(pages.targetLength(bad),null,bad);
+  // Preserve spreadsheet boundaries before recognizing space-grouped quantities.
+  assert.equal(pages.purchaseLine("Demasoni 5cm 20 100").qty,"");
+  const order=["Demasoni\t5cm\t20\t100","Venustus\t10cm\t30\t150"];
+  for (const line of order) {
+    const raw=pages.purchaseLine(line);
+    assert.equal(raw.qty,"");
+    assert.ok(raw.issue && raw.columns);
+  }
+  const map={name:0,length:1,qty:2};
+  assert.equal(order.reduce((sum,line)=>sum+Number(pages.purchaseLine(line,map).qty),0),50);
+  assert.equal(pages.purchaseLine("Demasoni\t5cm\t1 200").qty,"1200");
+  assert.equal(pages.purchaseLine("Demasoni\t5\t200尾").qty,"");
+  assert.equal(pages.purchaseLine("Demasoni\t5\t200尾",map).length,"5 cm");
+  assert.equal(pages.purchaseLine("Venustus\t10cm\t\t150",map).qty,"");
+  assert.equal(pages.purchaseLine("Venustus\t10cm\t2 boxes\t100",map).qty,"");
+  for (const [value,display,grades] of [
+    ["<5 cm","<5 cm","s"],["≤5cm","≤5 cm","sm"],["<8cm","<8 cm","sm"],
+    ["<=8cm","≤8 cm","sml"],[">8cm",">8 cm","l"],["≥8 cm","≥8 cm","l"],
+    ["8厘米以下","≤8 cm","sml"],["8+ cm","8+ cm","l"],["8厘米以上","8+ cm","l"],
+    ["10–15 cm","10–15 cm","l"],["4–6 cm","4–6 cm","sm"],["2″","5.08 cm","m"],
+    ["<50mm","<5 cm","s"],["<3cm","<3 cm",""],["≥5cm","≥5 cm","ml"]
+  ]) {
+    const parsed=pages.purchaseLine("Demasoni "+value+" x20");
+    assert.equal(parsed.name,"Demasoni",value);
+    assert.equal(parsed.qty,"20",value);
+    assert.equal(parsed.length,display,value);
+    const spec=pages.targetLength(parsed.length);
+    assert.equal(spec.length,display);
+    assert.equal(["s","m","l"].filter(k=>pages.fits(spec,k)).join(""),grades,value);
+  }
+  for(const word of ["Fry","Blue","Peacock"]) assert.equal(pages.exactSpecies(word),null);
+  for(const word of ["电光蓝","Electric Blue Hap","Sciaenochromis fryeri"])
+    assert.equal(pages.exactSpecies(word).id,"fryeri");
+  for(const fish of list) for(const name of [fish.trade,fish.name]) assert.equal(pages.exactSpecies(name),fish);
   for (const s of list) assert.ok(/[\u4e00-\u9fff]/u.test(pages.page(pages.detail(s.id),dict.zh).label));
   for(const translated of Object.values(dict)){
     assert.ok(translated.stock_example && translated.stock_example!==translated.example);

@@ -356,6 +356,11 @@
         <form inert onsubmit="return false" id="order-form" tabindex="-1" class="order-form" novalidate>
           <div class="card">
             <h3><span class="num">1</span><span data-i18n="cart_title">Your order list</span></h3>
+            <div class="batch-progress" id="queue-card" hidden>
+              <p id="queue-status" role="status"></p>
+              <button type="button" class="text-link" id="queue-resume" data-i18n="queue_resume"></button>
+              <button type="button" class="text-link" id="queue-drop" data-i18n="queue_drop"></button>
+            </div>
             <div id="storage-note" class="change-alert" role="status" hidden>
               <p data-i18n="temporary"></p>
               <button type="button" class="text-link" data-i18n="copy_list" id="copy-list" hidden></button>
@@ -459,11 +464,26 @@
       <button type="button" id="buyer-keep" class="btn btn-dark btn-block" data-i18n="buyer_old"></button>
       <button type="button" id="buyer-use" class="btn btn-line btn-block" data-i18n="buyer_new"></button>
     </dialog>
+    <dialog class="sheet decision" id="partial" aria-labelledby="partial-title">
+      <button class="dismiss" type="button" data-i18n-attr="aria-label:close">×</button>
+      <h2 id="partial-title" data-i18n="partial_title"></h2>
+      <p id="partial-status"></p>
+      <button type="button" class="btn btn-primary btn-block" id="partial-resume" data-i18n="queue_resume"></button>
+      <button type="button" class="btn btn-line btn-block" id="partial-use"></button>
+    </dialog>
     <dialog class="sheet decision" id="batch" aria-labelledby="batch-heading">
       <button class="dismiss" type="button" data-i18n-attr="aria-label:close">×</button>
       <h2 id="batch-heading" data-i18n="batch_open"></h2>
       <label for="batch-text" data-i18n="batch_note"></label>
       <textarea id="batch-text" dir="auto" rows="6" spellcheck="false" placeholder="Demasoni 5cm × 20&#10;Venustus 10cm × 30"></textarea>
+      <div id="columns" hidden>
+        <p data-i18n="map_hint"></p>
+        <label><input type="checkbox" id="skip-heading"> <span data-i18n="skip_heading"></span></label>
+        <label><span data-i18n="col_species"></span><select id="map-name"></select></label>
+        <label><span data-i18n="target"></span><select id="map-length"></select></label>
+        <label><span data-i18n="col_qty"></span><select id="map-qty"></select></label>
+        <p role="status" id="map-total"></p>
+      </div>
       <p role="alert" id="batch-error" class="change-alert" data-i18n="batch_error" hidden></p>
       <button type="button" id="batch-start" class="btn btn-primary btn-block" data-i18n="batch_start"></button>
     </dialog>
@@ -474,10 +494,12 @@
       <p id="line-note" data-i18n="line_hint"></p>
       <form inert id="line-form" onsubmit="return false">
         <label><span data-i18n="col_species"></span><input type="text" id="line-name" dir="auto" maxlength="120" required></label>
+        <label id="species-choice" hidden><span data-i18n="choose_match"></span><select id="line-match"></select></label>
         <label><span data-i18n="target"></span><input type="text" dir="ltr" id="line-length" placeholder="5 / 5–8 / 8+" autocomplete="off"></label>
         <label><span data-i18n="col_size"></span><select id="line-grade" required></select></label>
         <label><span data-i18n="col_qty"></span><input id="line-qty" type="text" inputmode="numeric" autocomplete="off" required></label>
         <p id="line-error" class="change-alert" role="alert" hidden></p>
+        <div class="line-actions">
         <button type="button" id="line-merge" class="btn btn-dark btn-block" hidden></button>
         <button type="submit" class="btn btn-primary btn-block" id="line-confirm" data-i18n="line_confirm"></button>
         <button type="button" id="line-skip" class="text-link" data-i18n="line_skip" hidden></button>

@@ -23,7 +23,7 @@ window.LAWNCAM_PAGES = (function () {
   // Read the entire numeric token before interpreting it. Never treat a suffix
   // of a malformed count (or an amount in boxes or pairs) as a fish count.
   function digits(input) {
-    return input.normalize("NFKC").replace(/[٠-٩۰-۹]/g,d=>d.charCodeAt(0)%16)
+    return input.replace(/″|′′/gu,'"').normalize("NFKC").replace(/[٠-٩۰-۹]/g,d=>d.charCodeAt(0)%16)
       .replace(/٬/g,",").replace(/٫/g,".").trim();
   }
   function countValue(input) {
@@ -32,29 +32,63 @@ window.LAWNCAM_PAGES = (function () {
     const n=Number(text.replace(/[ ,]/g,""));
     return Number.isSafeInteger(n) && n>0 ? String(n) : "";
   }
-  const measure=/(\d+(?:[.,]\d+)?)\s*(?:(cm|mm|公分|厘米|毫米|см|мм|سم|in(?:ch(?:es)?)?|["”″]|英寸)?\s*(?:[-–—~至]|to|à|bis|a)\s*(\d+(?:[.,]\d+)?)\s*)?(cm|mm|см|мм|公分|厘米|毫米|سم|in(?:ch(?:es)?)?|["”″]|英寸)\s*(\+|以上)?/iu;
+  // Keep inequality signs and inclusivity in the value used for display and row identity.
+  const measure=/(?:(<=|>=|[<>≤≥]|小于|大于|不超过|至少|至多|不足|低于|高于)\s*)?(\d+(?:[.,]\d+)?)\s*(\+)?\s*(?:(cm|mm|公分|厘米|毫米|см|мм|سم|in(?:ch(?:es)?)?|["”″]|英寸)?\s*(?:[-–—~至]|to|à|bis|a)\s*(\d+(?:[.,]\d+)?)\s*)?(cm|mm|см|мм|公分|厘米|毫米|سم|in(?:ch(?:es)?)?|["”″]|英寸)(?:\s*(\+|以上|以下|以内))?/iu;
   function measurement(term) {
-    const m=digits(term).match(measure);
-    if (!m || m[0]!==digits(term)) return null;
-    const [,low,unit1,high,unit2,plus]=m;
+    const text=digits(term), m=text.match(measure);
+    if (!m || m[0]!==text) return null;
+    const [,prefix,low,before,unit1,high,unit2,after]=m;
+    if ([prefix,before,high,after].filter(Boolean).length>1) return null;
+    const sign=({"<=":"≤",">=":"≥","小于":"<","不足":"<","低于":"<","大于":">","高于":">",
+      "至多":"≤","不超过":"≤","至少":"≥","以上":"+","以下":"≤","以内":"≤"})[prefix||after] || prefix || before || after || "";
     function cm(value,unit) {
       if (!/^\d{1,3}(?:[.,]\d{1,2})?$/.test(value)) return 0;
       const factor=/^(?:mm|мм|毫米)$/iu.test(unit)?0.1:/^(?:in|["”″]|英寸)/iu.test(unit)?2.54:1;
       return +((Number(value.replace(",","."))*factor).toFixed(2));
     }
     const a=cm(low,unit1||unit2), b=high && cm(high,unit2);
-    if (!a || a>=1000 || (high && (plus || !b || b<=a || b>=1000))) return null;
-    const range=!!high || !!plus;
-    return {length:a+(high?"–"+b:plus?"+":"")+" cm", range,
+    if (!a || a>=1000 || (high && (!b || b<=a || b>=1000))) return null;
+    const range=!!(high || sign), upper=sign==="<" || sign==="≤";
+    const length=(sign==="+" ? a+"+" : sign+a+(high?"–"+b:""))+" cm";
+    return {length,range,min:upper?0:a,max:b || (sign && !upper?Infinity:a),openEnd:sign==="<",
       size:range || a<3 ? "" : a<5 ? "s" : a<8 ? "m" : "l"};
   }
   function targetLength(value) {
-    const v=digits(value).replace(/\+\s*cm$/i,"+");
+    const v=digits(value);
     if (!v) return {length:"",size:"",range:false};
-    return measurement(v) || measurement(v+" cm") || (v.endsWith("+") && measurement(v.slice(0,-1)+" cm+")) || null;
+    return measurement(v) || measurement(v+" cm");
   }
-  function purchaseLine(input) {
-    let name=digits(input).replace(/[\t ]+/g," ");
+  // Stock sizes are half-open [3,5), [5,8), [8,infinity). A range may
+  // intersect several options. Always let the buyer explicitly choose or split.
+  function fits(spec,grade) {
+    if (!spec) return false;
+    if (!spec.length || grade==="mix") return true;
+    const [floor,ceiling]=({s:[3,5],m:[5,8],l:[8,Infinity]})[grade] || [];
+    return spec.min<ceiling && (spec.max>floor || (spec.max===floor && !spec.openEnd));
+  }
+  const pieceUnit=/^(?:[x×*]\s*)?(\d[\d, .]*?)(?:\s*(?:pcs?\.?|pieces|fish|尾|条|只|шт\.?|unidades|pièces|Stück|سمكة))?$/iu;
+  function columnCount(value){
+    return countValue(digits(value).match(pieceUnit)?.[1] || "");
+  }
+  function cells(input){return input.split("\t").map(digits);}
+  function simpleColumns(row){
+    if (!row[0] || /\d/.test(row[0])) return null;
+    if (row.length===2 && columnCount(row[1])) return {name:0,length:-1,qty:1};
+    if (row.length===3 && measurement(row[1]) && columnCount(row[2])) return {name:0,length:1,qty:2};
+    return null;
+  }
+  function sheetLine(input,columns) {
+    const row=cells(input), map=columns || simpleColumns(row);
+    // Never join spreadsheet cells before countValue processes a single cell.
+    const name=row[map?.name??0] || "", value=row[map?.length] || "";
+    const spec=targetLength(value);
+    const qty=map ? columnCount(row[map.qty] || "") : "";
+    return {name,qty,length:spec?.length ?? value,size:spec?.size||"",range:!!spec?.range,
+      structured:true,issue:!qty || !map || !spec || !name,columns:!map};
+  }
+  function purchaseLine(input,columns) {
+    if (columns || input.includes("\t")) return sheetLine(input,columns);
+    let name=digits(input).replace(/ +/g," ");
     let target=null, qty="", issue=false;
     const m=name.match(measure);
     if (m) {
@@ -68,6 +102,9 @@ window.LAWNCAM_PAGES = (function () {
     const end=name.match(/(?:^|\s|[,;]\s*)([x×*]?)\s*([0-9][\d., ]*?)\s*(pcs?\.?|pieces|fish|尾|条|只|шт\.?|unidades|pièces|Stück|سمكة)?$/iu);
     if (end && (end[1] || end[3] || m)) {
       qty=countValue(end[2]);
+      // Whitespace-only columns can also arrive without the original tabs.
+      // Bare grouped digits need an explicit count marker or a unit.
+      if (end[2].includes(" ") && !end[1] && !end[3]) issue=true;
       name=name.slice(0,end.index).trim();
       if (!qty) issue=true;
     }
@@ -87,6 +124,19 @@ window.LAWNCAM_PAGES = (function () {
     const terms=normalize(searchName(input));
     if (!terms) return !input.trim();
     return terms.split(" ").every(word => haystack.includes(word));
+  }
+  function exactSpecies(input) {
+    const key=normalize(input);
+    if (!key) return null;
+    const found=species.filter(s=>{
+      const names=[s.trade,s.name,s.trade+" ("+s.name+")",s.id,...s.trade.split(" / "),
+        ...(aliases[s.id]||"").split(" / "),...Object.values(commonNames).map(map=>map[s.id])];
+      if (s.id==="fryeri") names.push("电光蓝","电蓝");
+      if (s.id==="venustus") names.push("长颈鹿");
+      if (s.id==="lombardoi") names.push("肯尼");
+      return names.some(name=>name && normalize(name)===key);
+    });
+    return found.length===1 ? found[0] : null;
   }
   function detail(id) { return species.some(s=>s.id===id) ? "/fish/"+id+"/" : ""; }
   const routes = ["/", "/stock-list/", "/shipping/"].concat(species.map(s=>detail(s.id)));
@@ -148,7 +198,7 @@ window.LAWNCAM_PAGES = (function () {
         (shipping?'<button id="air-list" type="button" class="btn btn-primary" hidden></button>':'')+
         '<div class="info-actions"><a class="btn btn-primary" href="'+(shipping?'#order':'#quick')+'">'+esc(shipping?t.freight:t.stock_short)+icon("arrow")+'</a>'+
         '<a class="btn btn-ghost" href="'+(shipping?'#faq':'#fish')+'">'+esc(shipping?t.faq:t.stock_browse)+'</a></div>'+
-        (shipping?'<a class="air-ask" data-chat="air" hidden target="_blank" rel="noopener">'+icon("chat")+esc(t.air_route)+'</a>':'')+'</div>'+aside+'</div></div></section>';
+        (shipping?'<a class="air-ask" data-chat="air" hidden target="_blank" rel="noopener">'+icon("chat")+esc(t.air_route)+'</a>':'<button class="batch-direct" type="button" id="batch-direct">'+esc(t.batch_open)+'</button>')+'</div>'+aside+'</div></div></section>';
     }
     const s=p.fish;
     const similar=species.filter(x=>x.group===s.group && x!==s).slice(0,2).map(x=>
@@ -174,5 +224,5 @@ window.LAWNCAM_PAGES = (function () {
       link("/stock-list/#fish",t.all_catalog,"more-link full-list")+'</div><div class="siblings">'+similar+'</div>'+
       '<div class="other-links"><strong>'+esc(t.more_species)+'</strong>'+more+link("/shipping/",t.shipping_link)+'</div></div></section>';
   }
-  return {groups, routes, highlights, anchor, url, href, page, render, detail, matches, searchName, purchaseLine, targetLength, countValue};
+  return {groups, routes, highlights, anchor, url, href, page, render, detail, matches, searchName, purchaseLine, targetLength, countValue, fits, exactSpecies};
 })();

@@ -948,3 +948,48 @@ html:not(.boot):not(.ready) .purchase-tools {display:none}
   #line-form {gap:10px}
   #line-note {margin:6px 0;font-size:.93rem}
 }
+
+/* Pasted order review and tab-local progress. */
+.batch-direct {display:inline-flex;align-items:center;gap:10px;background:none;border:0;color:#fff;cursor:pointer;
+  font:650 .95rem/1.4 var(--font-body);padding:6px 1px;min-height:44px;margin-top:6px;text-decoration:underline;text-underline-offset:4px}
+.batch-direct::before {content:"";width:15px;height:17px;background:repeating-linear-gradient(currentColor 0 2px,transparent 2px 6px) center/11px 14px no-repeat;border:1.5px solid;border-radius:3px}
+html:not(.ready) .batch-direct {visibility:hidden}
+.batch-progress,#map-total {color:#075355;background:#e4f5ef;border-radius:12px;padding:12px 16px;font-weight:650;overflow-wrap:anywhere}
+.batch-progress {margin:14px 0}
+.batch-progress p {margin:0}
+.batch-progress button {min-height:44px;margin-inline-end:18px;font-size:.95rem}
+#queue-drop {font-weight:500;color:#5d4133}
+#columns label {display:block;margin:8px 0 4px}
+#columns select {display:block;width:100%;min-width:0;min-height:44px;font:inherit;font-size:16px;background:white;color:var(--ink);border:1px solid #88a3a4;border-radius:10px;padding:8px}
+#columns input {width:19px;height:19px;vertical-align:middle;accent-color:#006875}
+#columns p {margin:10px 0}
+#batch:has(#columns:not([hidden])) textarea {height:96px;white-space:pre;tab-size:5;overflow:auto}
+#line-query {white-space:pre-wrap;overflow-wrap:anywhere}
+#line-review {scroll-padding-block:16px 117px;max-height:min(92dvh,calc(var(--available,100dvh) - 16px));bottom:auto;transform:translateY(-50%);inset-block-start:calc(var(--offset,0px) + var(--available,100dvh) * .5)}
+#line-form .line-actions {background:var(--paper);display:grid;gap:4px;position:sticky;bottom:-1px;z-index:1;padding-block:8px 0}
+#line-form .line-actions .btn {padding:12px 15px}
+#line-form .line-actions .text-link {margin:0;padding:4px 10px}
+#line-error {margin:0}
+#species-choice select {text-overflow:ellipsis}
+@media(max-height:700px),(max-width:360px) {
+  #line-review {padding:14px 16px 8px;scroll-padding-block:12px 114px}
+  #line-review .dismiss {top:6px;inset-inline-end:7px}
+  #line-title {font-size:1.22rem;margin-bottom:8px;line-height:1.26}
+  #line-note {font-size:.88rem;margin:4px 0;line-height:1.4}
+  #line-note.routine {display:none}
+  #line-query {margin:6px 0;padding:7px 10px;font-size:.94rem}
+  #line-form {margin-top:8px;gap:6px}
+  #line-form label {font-size:.9rem;line-height:1.35}
+  #line-form input,#line-form select {min-height:44px;padding:7px 9px;margin-top:3px}
+  #line-form .line-actions {gap:0;padding-top:6px}
+  #line-form .line-actions .btn {padding:8px 10px;font-size:.94rem}
+  #line-form .line-actions .text-link {font-size:.89rem}
+}
+
+:is(html[lang=zh],html[lang=ar]) .fish-body h3 {font-family:var(--font-body)}
+
+/* Keep the action fixed when a sheet opens directly under the pointer. */
+.sheet .btn-primary:hover {transform:none}
+#partial-status {white-space:pre-line}
+#map-total {unicode-bidi:plaintext}
+#queue-card .text-link {text-align:start}

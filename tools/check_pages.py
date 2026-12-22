@@ -92,6 +92,11 @@ def check(folder):
             social = {x.get("property"): x.get("content") for x in page.get("meta") if x.get("property")}
             assert social["og:image:alt"] and social["og:image"].startswith(SITE + "/assets/photos/"), here
             assert (folder / urlsplit(social["og:image"]).path[1:]).is_file(), here
+            if route in ("/", "/stock-list/"):
+                kind = "home" if route == "/" else "stock"
+                assert social["og:image"] == f"{SITE}/assets/photos/share/{kind}-{code}.jpg", here
+                assert social["og:image:width"] == "1200" and social["og:image:height"] == "630", here
+            assert [x["content"] for x in page.get("meta") if x.get("name") == "twitter:image"] == [social["og:image"]], here
             assert social["og:title"] and social["og:description"], here
             titles.add(re.search(r"<title[^>]*>(.+?)</title>", html)[1])
             descs.add(next(x["content"] for x in page.get("meta") if x.get("name") == "description"))
