@@ -225,7 +225,7 @@
     $("#line-open").onclick=null;
     if (!eligible) return;
     $("#line-species").textContent=found[0].trade;
-    $("#line-summary").textContent=[parsed.length,parsed.qty && t("col_qty")+" · "+parsed.qty].filter(Boolean).join("  /  ");
+    $("#line-summary").textContent=[numericText(parsed.length),parsed.qty && t("col_qty")+" · "+parsed.qty].filter(Boolean).join("  /  ");
     $("#line-open").onclick=()=>reviewLine(query,found[0]);
   }
   function matchSpecies(text) {
@@ -337,7 +337,7 @@
           warn(t("same_target"));
           merge.hidden=false;
           $("#line-confirm").hidden=true;
-          merge.textContent=t("line_merge")+" · "+existing.qty+" + "+row.qty+" = "+sum;
+          merge.textContent=t("line_merge")+" · "+numericText(existing.qty+" + "+row.qty+" = "+sum);
           merge.focus();
           merge.onclick=()=>{
             reset();
@@ -472,9 +472,18 @@
   }
   function same(a, b) { return keyOf(a) === keyOf(b); }
   function slot(a,b) { return same(a,b) && a.size===b.size && (a.target||"")===(b.target||""); }
+  // Isolate mixed units and numbers in RTL text, including the plain WhatsApp draft.
+  function numericText(text) {
+    return text && lang==="ar" ? "\u2066"+text+"\u2069" : text;
+  }
   function sizeLabel(row,english=false) {
     const grade=english ? SIZE_EN[row.size]||"-" : t(row.size?"size_"+row.size:"choose");
-    return row.target ? grade+" · "+row.target : grade;
+    return row.target ? grade+" · "+(english?row.target:numericText(row.target)) : grade;
+  }
+  function quantityLabel(row) {
+    const suffix=" × "+(row.qty||"—");
+    if (!row.target) return sizeLabel(row)+suffix;
+    return t(row.size?"size_"+row.size:"choose")+" · "+numericText(row.target+suffix);
   }
   function isQty(value) { return Number.isSafeInteger(value) && value > 0; }
 
@@ -539,7 +548,7 @@
       var tr = el("tr", {"data-uid":item.uid});
       var label = speciesLabel(item);
       var name = el("td", { "data-label": t("col_species") }, label);
-      const edit=el("button",{type:"button",class:"row-target","aria-label":t("target")+" · "+label+" · "+sizeLabel(item)},item.target||"+ "+t("target"));
+      const edit=el("button",{type:"button",class:"row-target","aria-label":t("target")+" · "+label+" · "+sizeLabel(item)},numericText(item.target)||"+ "+t("target"));
       edit.onclick=()=>reviewLine(label,SPECIES.find(s=>s.id===item.id),{item});
       name.append(edit);
       tr.appendChild(name);
@@ -1400,7 +1409,7 @@
     }
     rows.forEach(function(c) {
       const row=el("div",{"class":"review-row"});
-      row.append(el("b",{dir:"auto"},speciesLabel(c)),el("span",{},sizeLabel(c)+" × "+c.qty));
+      row.append(el("b",{dir:"auto"},speciesLabel(c)),el("span",{},quantityLabel(c)));
       box.appendChild(row);
     });
     box.appendChild(el("p",{"class":"totals"},summaryFor(rows)));
@@ -1726,7 +1735,7 @@
     const lines=[t("air_intro")];
     if (airport) lines.push(t("f_airport")+" · "+airport);
     if ($("#air-date").checked && date && date>=todayInMalawi()) lines.push(t("f_date")+" · "+date);
-    for (const row of cart) lines.push(speciesLabel(row)+" · "+sizeLabel(row)+" × "+row.qty);
+    for (const row of cart) lines.push(speciesLabel(row)+(row.target?"\n":" · ")+quantityLabel(row));
     lines.push(summaryFor(cart));
     if (form.mixed.checked) lines.push(t("mix_boxes"));
     const message=lines.join("\n");
@@ -1872,7 +1881,7 @@
     return true;
   }
   function conflict(local,remote) {
-    var describe=row=>row ? speciesLabel(row)+" · "+sizeLabel(row)+" × "+(row.qty||"—") : t("removed");
+    var describe=row=>row ? speciesLabel(row)+" · "+quantityLabel(row) : t("removed");
     return window.confirm(t("conflict").replace("{a}",()=>describe(local)).replace("{b}",()=>describe(remote)));
   }
   function onCartChange(rows) {
