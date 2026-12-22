@@ -32,7 +32,7 @@ The order form emails each order through [Web3Forms](https://web3forms.com). Put
 
 ### Contact and draft checks
 
-- The stock request has an explicit action for carrying an email and country into a quote. If contact details are already present and the pair does not match, compare both sets before choosing. Switching clears the old contact, organization, phone and airport. Confirm them again.
+- The stock request has an explicit action for carrying an email and country into a quote. If contact details are already present and the pair does not match, compare both sets before choosing. Switching clears the old contact, organization, phone and airport. The buyer must explicitly opt in to keeping a date, packing note or mixed-box request. Manual changes to the buyer also trigger a check before quote or freight review. Ownership is tab-local and cleared with the draft.
 - Retrying a failed original must preserve unsent edits. Test a new airport, shipping date, mixed-box preference or notes separately. Confirm the original reference and payload in a local simulation. The edited draft can be restored in the same tab, reviewed and sent with a new reference. Also test cancelling, refreshing immediately, switching language, another tab changing the list, and clearing local data.
 - The shipping page promotes list-based freight review only for complete rows. The route-only link stays separate. Verify city, date rollover, cancellation, the single-species contact and the list preview.
 - With the main script unavailable, the static catalogue contains native lazy images, profile links, telephone, email and address. Keep all eight dictionaries, the static markup and interactive labels in sync.
@@ -56,7 +56,7 @@ A standard build uses the configured external services. The separate single-file
 
 The homepage features three profiles. Search covers all 12 species and the stock list shows the complete catalogue. Before publication, confirm how sizes are measured, any tolerances and the two-business-day response estimate. The preview assigns 5 cm to medium and 8 cm to large. Keep the translated labels in `assets/i18n.js` and the outgoing English labels in `assets/app.js` aligned.
 
-Check each profile from an empty list and with a different existing grade. Selecting another grade in the popup should carry through to the profile and WhatsApp text without changing previous quantities. A single purchased length can suggest a grade in the purchase-line dialog. Ranges and open-ended lengths require the buyer to choose a grade. The buyer must confirm before a line enters the list. A matching item and grade cannot silently replace an existing quantity.
+Check each profile from an empty list and with a different existing grade. Selecting another grade in the popup should carry through to the profile and WhatsApp text without changing previous quantities. A single purchased length can suggest a grade in the purchase-line dialog. Ranges and open-ended lengths require the buyer to choose a grade. The buyer must confirm before a line enters the list. An optional target length in centimetres distinguishes lines within one grade. An exact match offers an explicit quantity merge and never silently replaces existing quantities.
 
 Try `Demasoni 5cm x 20`, `Yellow Lab 50 mm` and `电光蓝 5-8 厘米 20尾`. Check the grade and quantity against the full review and freight message. Test an unlisted species as well. Local trade aliases on profiles are reference names. Keep the scientific name and the canonical route stable.
 
@@ -79,3 +79,13 @@ For an authorized delivery test, send one clearly identified stock request and o
 ## Reviewing the new pages
 
 After publication, compare the first 28 days with the previous 28 days. Group Search Console impressions, non-brand queries, clicks and CTR by route and language. Check indexing and the selected canonical URL first. Measure stock list requests and completed quote requests separately from contact button clicks. The optional event hooks use a catalogue result count and species IDs. They omit raw search text and customer details.
+
+
+### Phase eight regression checks
+
+- Paste multiple lines in the catalogue search or open the list editor. Each non-empty line (up to 120 characters) is reviewed individually. Confirmed rows are saved. Skipping a line adds nothing. On closing early, the remaining text stays in the editor on that page only.
+- Compare 1200, 1,200 and 1 200. Incorrect grouping, decimal counts and amounts in boxes or pairs must never populate a partial count. Verify that blank rows are reused and partially filled rows require confirmation.
+- Check Venustus at 10 cm × 20 and 15 cm × 10. Expect two lines, one species and 30 fish in the review, freight text and simulated email. Repeat with an equivalent length in mm. The merge must show both quantities and the sum.
+- After a failed request change both quantity and airport, retry the original, then submit the edited version. Check its previous reference and reload. There must be no second copy of that edit. Repeat while another tab updates a quantity in flight.
+- The static stock list keeps native lazy images. With JavaScript enabled, only media near the viewport is revealed. Test scrolling, filtering and the static fallback with the main script blocked.
+- Chinese reference labels were cross-checked against [Maylandia lombardoi](https://tropicals.cn/species/maylandia-lombardoi), [Copadichromis borleyi](https://www.fishbase.se/ComNames/scriptlist.php?resultPage=33&script=Chinese) and [Placidochromis electra](https://fishdb.sinica.edu.tw/chi/import_already_pic.php?id=2499). Retain scientific names as the identification reference.

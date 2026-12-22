@@ -4,7 +4,7 @@ window.createQuoteStore = function (same, valid, onUpdate, resolveConflict, warn
   const key = "lawncam_cart";
   const clone = rows => rows.map(row => ({...row}));
   const token = () => crypto.randomUUID?.() || Date.now().toString(36)+Math.random().toString(36).slice(2);
-  const slot = (a,b) => same(a,b) && a.size === b.size;
+  const slot = (a,b) => same(a,b) && a.size === b.size && (a.target||"")===(b.target||"");
   const equal = (a,b) => !!a && !!b && slot(a,b) && a.qty===b.qty;
   const unchanged = (a,b) => equal(a,b) && a.rev===b.rev && a.uid===b.uid;
   let shadow=[], base=[], pending=0, tail=Promise.resolve(), memoryOnly=false;

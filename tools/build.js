@@ -56,6 +56,8 @@ function seoHead(code, t, route) {
   const crumbs = [{name:"LAWNCAM",item:SITE+pages.url(code,"/")}];
   if (t.fish) crumbs.push({name:t.eb_fish, item:SITE+pages.url(code,"/stock-list/")});
   if (t.label) crumbs.push({name:t.label, item:urlFor(code)});
+  const subject = SPECIES.find(fish=>fish.photo===t.image);
+  const alt = subject ? (pages.page(pages.detail(subject.id),I18N[code]).label+" ("+subject.name+")") : t.shipping_title;
   const breadcrumb = {"@context":"https://schema.org","@type":"BreadcrumbList",
     itemListElement:crumbs.map((crumb,i)=>({"@type":"ListItem", position:i+1, ...crumb}))};
   return [
@@ -67,6 +69,9 @@ function seoHead(code, t, route) {
     `  <meta property="og:description" content="${esc(t.meta_desc)}">`,
     `  <meta property="og:url" content="${urlFor(code)}">`,
     `  <meta property="og:image" content="${esc(absolute(photo(t.image, 1600)))}">`,
+    `  <meta property="og:image:alt" content="${esc(alt)}">`,
+    `  <meta name="twitter:card" content="summary_large_image">`,
+    `  <meta name="twitter:image:alt" content="${esc(alt)}">`,
     `  <meta property="og:locale" content="${LOCALE[code] || code}">`,
     `  <script type="application/ld+json">${JSON.stringify(org)}</script>`,
     ...(route==="/" ? [] : [`  <script type="application/ld+json">${JSON.stringify(breadcrumb)}</script>`]),

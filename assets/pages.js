@@ -9,10 +9,10 @@ window.LAWNCAM_PAGES = (function () {
   };
   const keywords = {
     demasoni:"蓝黑竖纹 德马森 демасони", yellowlab:"非洲王子 黄王子 yellow lab",
-    redzebra:"红斑马", lombardoi:"肯尼", auratus:"黄金姆布纳",
+    redzebra:"红斑马", lombardoi:"肯尼 隆氏拟丽鱼", auratus:"黄金姆布纳",
     eurekared:"红孔雀 尤里卡红", baenschi:"黄孔雀 黄色孔雀 金色孔雀 бенши Sunshine Peacock Benga Peacock",
     steveni:"乌西西亚孔雀", fryeri:"电光蓝 电蓝 蓝色 朴丽鱼 фрайери",
-    borleyi:"红鳍", venustus:"长颈鹿", electra:"深水"
+    borleyi:"红鳍 博氏槳鰭麗魚", venustus:"长颈鹿", electra:"深水 紫水晶 琥珀柔麗鯛"
   };
   function normalize(s) {
     return s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g,"")
@@ -20,22 +20,63 @@ window.LAWNCAM_PAGES = (function () {
   }
   const groups=window.LAWNCAM_GROUPS || Object.fromEntries(["mbuna","peacock","hap"].map(group=>
     [group,Object.values(window.LAWNCAM_I18N).map(t=>t["filter_"+group])]));
-  // An explicit purchase line is a suggestion. Never alter the list on search.
+  // Read the entire numeric token before interpreting it. Never treat a suffix
+  // of a malformed count (or an amount in boxes or pairs) as a fish count.
+  function digits(input) {
+    return input.normalize("NFKC").replace(/[٠-٩۰-۹]/g,d=>d.charCodeAt(0)%16)
+      .replace(/٬/g,",").replace(/٫/g,".").trim();
+  }
+  function countValue(input) {
+    const text=digits(input);
+    if (!/^(?:\d+|[1-9]\d{0,2}(?:,\d{3})+|[1-9]\d{0,2}(?: \d{3})+)$/.test(text)) return "";
+    const n=Number(text.replace(/[ ,]/g,""));
+    return Number.isSafeInteger(n) && n>0 ? String(n) : "";
+  }
+  const measure=/(\d+(?:[.,]\d+)?)\s*(?:(cm|mm|公分|厘米|毫米|см|мм|سم|in(?:ch(?:es)?)?|["”″]|英寸)?\s*(?:[-–—~至]|to|à|bis|a)\s*(\d+(?:[.,]\d+)?)\s*)?(cm|mm|см|мм|公分|厘米|毫米|سم|in(?:ch(?:es)?)?|["”″]|英寸)\s*(\+|以上)?/iu;
+  function measurement(term) {
+    const m=digits(term).match(measure);
+    if (!m || m[0]!==digits(term)) return null;
+    const [,low,unit1,high,unit2,plus]=m;
+    function cm(value,unit) {
+      if (!/^\d{1,3}(?:[.,]\d{1,2})?$/.test(value)) return 0;
+      const factor=/^(?:mm|мм|毫米)$/iu.test(unit)?0.1:/^(?:in|["”″]|英寸)/iu.test(unit)?2.54:1;
+      return +((Number(value.replace(",","."))*factor).toFixed(2));
+    }
+    const a=cm(low,unit1||unit2), b=high && cm(high,unit2);
+    if (!a || a>=1000 || (high && (plus || !b || b<=a || b>=1000))) return null;
+    const range=!!high || !!plus;
+    return {length:a+(high?"–"+b:plus?"+":"")+" cm", range,
+      size:range || a<3 ? "" : a<5 ? "s" : a<8 ? "m" : "l"};
+  }
+  function targetLength(value) {
+    const v=digits(value).replace(/\+\s*cm$/i,"+");
+    if (!v) return {length:"",size:"",range:false};
+    return measurement(v) || measurement(v+" cm") || (v.endsWith("+") && measurement(v.slice(0,-1)+" cm+")) || null;
+  }
   function purchaseLine(input) {
-    let name=input.normalize("NFKC").replace(/[٠-٩]/g,d=>d.charCodeAt(0)-1632).trim();
-    let qty="",length="",size="",range=false;
-    const count=/(^|[\s,;]|cm|mm|厘米|毫米|公分|см|мм|سم)(?:[x×*]\s*(\d+)(?:\s*(?:pcs?|尾|条))?|(\d+)\s*(?:pcs?\.?|pieces|fish|尾|条|只|шт\.?|unidades|pièces|Stück|سمكة))\s*$/iu;
-    name=name.replace(count,(_,prefix,a,b)=>{qty=a||b;return prefix;});
-    const measure=/(\d+(?:[.,]\d+)?)\s*(?:(cm|mm|公分|厘米|毫米|см|мм|سم)?\s*(?:[-–—~至]|to|à|bis|a)\s*(\d+(?:[.,]\d+)?)\s*)?(cm\b|mm\b|см(?!\p{L})|мм(?!\p{L})|公分|厘米|毫米|سم)\s*(\+)?/iu;
-    name=name.replace(measure,(term,lo,u,hi,unit,plus)=>{
-      length=term.trim();
-      range=!!hi||!!plus;
-      const cm=Number(lo.replace(",","."))/(/^(mm|мм|毫米)$/iu.test(unit)?10:1);
-      if (!range && cm>=3) size=cm<5?"s":cm<8?"m":"l";
-      return " ";
-    });
-    name=name.trim().replace(/[,;]+$/,"").trim().replace(/\s+/g," ");
-    return {name,qty,length,size,range,structured:!!(length||qty)};
+    let name=digits(input).replace(/[\t ]+/g," ");
+    let target=null, qty="", issue=false;
+    const m=name.match(measure);
+    if (m) {
+      target=measurement(m[0]);
+      if (!target || /[\d.,+\-]$/.test(name.slice(0,m.index))) issue=true;
+      name=name.replace(measure," ").trim();
+    }
+    // Unsupported units need a manual fish count. Keep the original line on screen.
+    const units=/(?:\s|^)(?:[x×*]\s*)?[\d., ]+\s*(?:box(?:es)?|pairs?|箱|对)$/iu;
+    if (units.test(name)) { issue=true; name=name.replace(units,"").trim(); }
+    const end=name.match(/(?:^|\s|[,;]\s*)([x×*]?)\s*([0-9][\d., ]*?)\s*(pcs?\.?|pieces|fish|尾|条|只|шт\.?|unidades|pièces|Stück|سمكة)?$/iu);
+    if (end && (end[1] || end[3] || m)) {
+      qty=countValue(end[2]);
+      name=name.slice(0,end.index).trim();
+      if (!qty) issue=true;
+    }
+    name=name.replace(/[,;]+$/,"").trim().replace(/\s+/g," ");
+    // A second measurement or count requires manual correction, not a guess.
+    if ((m || qty) && /\d/.test(name)) issue=true;
+    if (issue) qty="";
+    return {name,qty,length:target?.length||"",size:target?.size||"",range:!!target?.range,
+      structured:!!(m||qty||issue),issue};
   }
   function searchName(input) {
     const clean=purchaseLine(input).name.replace(/慈鲷(?:鱼)?\s*$/u,"").replace(/\s+cichlids?$/i,"").trim();
@@ -63,7 +104,8 @@ window.LAWNCAM_PAGES = (function () {
   // Existing trade aliases, displayed alongside the scientific name.
   const commonNames={
     zh:{fryeri:"电光蓝慈鲷",yellowlab:"黄王子",redzebra:"红斑马",demasoni:"德马森",venustus:"长颈鹿慈鲷",
-      auratus:"黄金姆布纳",baenschi:"黄孔雀",steveni:"乌西西亚孔雀",eurekared:"尤里卡红孔雀"},
+      auratus:"黄金姆布纳",baenschi:"黄孔雀",steveni:"乌西西亚孔雀",eurekared:"尤里卡红孔雀",
+      lombardoi:"伦巴多非洲凤凰",borleyi:"博氏桨鳍丽鱼",electra:"琥珀柔丽鲷"},
     ru:{demasoni:"Демасони",baenschi:"Бенши",fryeri:"Фрайери"}
   };
   function page(route,t) {
@@ -132,5 +174,5 @@ window.LAWNCAM_PAGES = (function () {
       link("/stock-list/#fish",t.all_catalog,"more-link full-list")+'</div><div class="siblings">'+similar+'</div>'+
       '<div class="other-links"><strong>'+esc(t.more_species)+'</strong>'+more+link("/shipping/",t.shipping_link)+'</div></div></section>';
   }
-  return {groups, routes, highlights, anchor, url, href, page, render, detail, matches, searchName, purchaseLine};
+  return {groups, routes, highlights, anchor, url, href, page, render, detail, matches, searchName, purchaseLine, targetLength, countValue};
 })();

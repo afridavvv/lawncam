@@ -55,6 +55,17 @@ async function check(useLocks) {
   adding.push({ id:"demasoni", size:"l", qty:42 });
   await Promise.all([b.store.save(adding), a.store.save(deleting)]);
   assert.deepEqual(quantities(), [5,42]);
+  const lengths=a.store.load();
+  lengths.push({id:"venustus",size:"l",target:"10 cm",qty:20},
+               {id:"venustus",size:"l",target:"15 cm",qty:10});
+  await a.store.save(lengths);
+  assert.deepEqual(quantities(),[5,42,20,10]);
+  const before=a.store.load(),edited=b.store.load();
+  edited[2].target="11 cm";
+  await b.store.save(edited);
+  await a.store.acknowledge(before);
+  assert.deepEqual(quantities(),[20]);
+  assert.equal(a.store.load()[0].target,"11 cm");
 }
 Promise.all([check(true),check(false)])
   .then(() => console.log("Quote merge, confirmation, conflicts and navigation passed with and without locks."))

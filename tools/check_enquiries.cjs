@@ -85,6 +85,29 @@ function checkSearch() {
     assert.equal(item.size,size,query);
     assert.equal(item.qty,qty,query);
   }
+  for (const [raw,expected] of [
+    ["Demasoni 5cm 1,200尾","1200"],["Demasoni x20 5cm","20"],
+    ["Demasoni 5cm x 1 200 pcs","1200"],["Demasoni 5cm １，２００尾","1200"],
+    ["Demasoni ٥ سم × ١٬٢٠٠","1200"],["Demasoni 5cm 1,200,000 pcs","1200000"],
+    ["Demasoni 5-8cm 20","20"],["Demasoni 8厘米以上 50尾","50"]
+  ]) {
+    const line=pages.purchaseLine(raw);
+    assert.equal(line.qty,expected,raw);
+    assert.equal(line.name,"Demasoni",raw);
+    assert.equal(pages.targetLength(line.length).length,line.length);
+  }
+  for (const raw of ["1,20尾","1.200 pcs","1,000.5 pcs","0 pcs","1,000 200 pcs","2 boxes","2 pairs","2箱",
+      "20 pcs Yellow Lab 6 cm x 10","9007199254740992 pcs"]) {
+    const line=pages.purchaseLine("Demasoni 5cm x "+raw);
+    assert.equal(line.qty,"",raw);
+    assert.ok(line.issue,raw);
+  }
+  assert.equal(pages.targetLength("2 inch").length,"5.08 cm");
+  assert.equal(pages.targetLength("80mm").length,"8 cm");
+  assert.equal(pages.targetLength("8+").length,"8+ cm");
+  assert.equal(pages.targetLength("5-8").length,"5–8 cm");
+  for (const bad of ["8-5","0","-3","25 boxes","10cm x20","a5","1.200"]) assert.equal(pages.targetLength(bad),null,bad);
+  for (const s of list) assert.ok(/[\u4e00-\u9fff]/u.test(pages.page(pages.detail(s.id),dict.zh).label));
   for(const translated of Object.values(dict)){
     assert.ok(translated.stock_example && translated.stock_example!==translated.example);
     for(const fish of list) {

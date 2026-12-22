@@ -152,6 +152,7 @@
   // ---------- catalogue ----------
   // Keep the product grid light even when the browser prefetches several screens.
   function showThumbnail(figure) {
+    figure.classList.add("near");
     var template=figure.querySelector("template");
     if (template) template.replaceWith(template.content);
   }
@@ -164,9 +165,9 @@
   },{rootMargin:"420px 0px"}) : null;
   function observeThumbnails() {
     if(thumbnails) thumbnails.disconnect();
-    document.querySelectorAll(".fish-media template").forEach(function(template){
-      if(thumbnails) thumbnails.observe(template.parentNode);
-      else showThumbnail(template.parentNode);
+    document.querySelectorAll("#fish-grid .fish-media").forEach(function(figure){
+      if(thumbnails) thumbnails.observe(figure);
+      else showThumbnail(figure);
     });
   }
   var cachedCatalog=tabState("catalog")||{};
@@ -227,48 +228,145 @@
     $("#line-summary").textContent=[parsed.length,parsed.qty && t("col_qty")+" · "+parsed.qty].filter(Boolean).join("  /  ");
     $("#line-open").onclick=()=>reviewLine(query,found[0]);
   }
-  function reviewLine(query,fish,fromEditor=false) {
+  function matchSpecies(text) {
+    const found=SPECIES.filter(s=>pages.matches(s,text,I18N[lang]));
+    return found.length===1 ? found[0] : null;
+  }
+  function openBatch(text) {
     if (sending) return;
-    const part=pages.purchaseLine(query),name=$("#line-name"),qty=$("#line-qty"),grade=$("#line-grade");
-    const sheet=$("#line-review"),error=$("#line-error");
+    const sheet=$("#batch"),input=$("#batch-text");
+    if (text!==undefined) input.value=text;
+    $("#batch-error").hidden=true;
+    sheet.showModal();
+    input.focus();
+  }
+  function reviewBatch() {
+    const input=$("#batch-text");
+    const lines=input.value.split(/\r\n?|\n/).map(s=>s.trim()).filter(Boolean);
+    if (!lines.length || lines.some(line=>line.length>120)) {
+      $("#batch-error").hidden=false;
+      return;
+    }
+    const total=lines.length;
+    let latest=null;
+    $("#batch").close();
+    function advance(added) {
+      if (added) latest=added;
+      lines.shift();
+      input.value=lines.join("\n");
+      if (lines.length) next();
+      else {
+        $("#line-review").close();
+        if (latest) focusRow(latest);
+        else openBatch();
+      }
+    }
+    function next() {
+      const line=lines[0];
+      reviewLine(line,matchSpecies(line),{advance,index:total-lines.length+1,total});
+    }
+    next();
+  }
+  function focusRow(row) {
+    const field=$("#cart-body").children[cart.indexOf(row)]?.querySelector("input");
+    if (!field) return;
+    field.focus({preventScroll:true});
+    field.scrollIntoView({block:"center"});
+  }
+  function reviewLine(query,fish,{fromEditor,item,advance,index,total}={}) {
+    if (sending) return;
+    const part=item ? {name:item.custom,qty:item.qty||"",size:item.size,length:item.target||""} : pages.purchaseLine(query);
+    const name=$("#line-name"),qty=$("#line-qty"),grade=$("#line-grade"),target=$("#line-length");
+    const sheet=$("#line-review"),error=$("#line-error"),merge=$("#line-merge");
+    $("#line-title").textContent=t("line_review")+(advance?" · "+index+" / "+total:"");
+    $("#line-confirm").textContent=t(item?"line_save":"line_confirm");
     $("#line-query").textContent=query;
     $("#line-note").textContent=t(part.range || (part.length&&!part.size)?"line_range":"line_hint");
-    name.readOnly=!!fish;
+    name.readOnly=!!(fish||item);
     name.value=fish?fish.trade:part.name;
     grade.replaceChildren(el("option",{value:"",disabled:""},t("choose")));
     for(const key of sizes) grade.appendChild(el("option",{value:key},t("size_"+key)));
     grade.value=part.size;
+    target.value=(part.length||"").replace(/ cm$/,"");
     qty.value=part.qty;
-    error.hidden=true;
+    $("#line-confirm").hidden=false;
+    error.hidden=merge.hidden=true;
+    const step=$("#line-skip");
+    step.hidden=!advance;
+    step.onclick=advance?()=>advance(null):null;
     function warn(text){error.textContent=text;error.hidden=false;}
+    if (part.issue) warn(t("line_units"));
+    const reset=()=>{merge.hidden=true;merge.onclick=null;error.hidden=true;$("#line-confirm").hidden=false;};
+    $("#line-form").oninput=reset;
+    target.onchange=()=>{
+      const measured=pages.targetLength(target.value);
+      if (measured?.size && grade.value!=="mix") grade.value=measured.size;
+    };
+    function apply(row,prior) {
+      if (prior) Object.assign(prior,row);
+      else cart.push(row);
+      if (fromEditor) {unstage();renderSpeciesSelect();}
+      saveCart();syncGrade(row.id);renderCart();renderFish();
+      if (!item) track("quote_add",{species:row.id});
+      track("line_confirmed");
+      if (advance) return advance(prior||row);
+      sheet.close();
+      focusRow(prior||row);
+    }
     $("#line-form").onsubmit=function(event){
       event.preventDefault();
       if (sending || !sheet.open) return;
       quotes.sync();
-      const raw=name.value.trim();
-      if (!raw || pages.purchaseLine(raw).structured) return warn(t("line_name"));
-      if (!validCount(qty)) return warn(t("qty_error"));
+      reset();
+      if (item && !cart.includes(item)) return warn(t("sync_note"));
+      const raw=name.value.trim(),measured=pages.targetLength(target.value);
+      if (!raw || (!item && !fish && pages.purchaseLine(raw).structured)) return warn(t("line_name"));
+      if (!quantity(qty)) return warn(t("qty_error"));
+      if (!measured || (measured.size && grade.value!==measured.size && grade.value!=="mix")) return warn(t("length_error"));
       if (!sizes.includes(grade.value)) return;
-      const known=fish || SPECIES.find(s=>[s.trade,s.name,s.trade+" ("+s.name+")"].some(n=>n.toLowerCase()===raw.toLowerCase()));
+      const known=fish || (!item && matchSpecies(raw));
       if (!fish && known && !window.confirm(t("same_name").replace("{fish}",known.trade))) return;
-      const row={id:known?.id||"other",custom:known?"":raw,size:grade.value,qty:qty.valueAsNumber};
-      if (cart.some(c=>same(c,row)&&c.size===row.size)) return warn(t("line_exists"));
-      if (fromEditor) {unstage();renderSpeciesSelect();}
-      cart.push(row);
-      saveCart();syncGrade(row.id);renderCart();renderFish();
-      track("quote_add",{species:row.id});track("line_confirmed");
-      sheet.close();
-      const field=$("#cart-body").lastElementChild.querySelector("input");
-      field.focus({preventScroll:true});field.scrollIntoView({block:"center"});
+      const row={id:known?.id||"other",custom:known?"":raw,size:grade.value,qty:quantity(qty),target:measured.length};
+      const existing=cart.find(c=>c!==item && slot(c,row));
+      if (existing) {
+        if (!item && !existing.qty && window.confirm(t("fill_partial"))) return apply(row,existing);
+        warn(t("line_exists"));
+        const sum=existing.qty+row.qty;
+        if (!item && existing.qty && isQty(sum)) {
+          const rev=existing.rev;
+          warn(t("same_target"));
+          merge.hidden=false;
+          $("#line-confirm").hidden=true;
+          merge.textContent=t("line_merge")+" · "+existing.qty+" + "+row.qty+" = "+sum;
+          merge.focus();
+          merge.onclick=()=>{
+            reset();
+            if (quotes.sync() || !cart.includes(existing) || existing.rev!==rev) return warn(t("sync_note"));
+            apply({...row,qty:sum},existing);
+          };
+        }
+        return;
+      }
+      const blank=cart.find(c=>same(c,row) && !c.size && !c.qty && !c.target);
+      if (!item && !blank) {
+        const partial=cart.find(c=>same(c,row)&&(!c.size||!c.qty) && (!c.size||c.size===row.size) &&
+          (!c.qty||c.qty===row.qty) && (!c.target||c.target===row.target));
+        if (partial) {
+          if (window.confirm(t("fill_partial"))) apply(row,partial);
+          return;
+        }
+      }
+      apply(row,item||blank);
     };
     sheet.onclose=()=>{
       if (sheet.open) return;
       $("#line-form").reset();
-      $("#line-form").onsubmit=null;
+      $("#line-form").onsubmit=step.onclick=target.onchange=merge.onclick=null;
       $("#line-query").textContent="";
     };
-    sheet.showModal();
-    (name.readOnly ? !grade.value?grade:qty : name).focus();
+    if (!sheet.open) sheet.showModal();
+    sheet.scrollTop=0;
+    (item ? target : !name.readOnly ? name : !grade.value ? grade : qty).focus({preventScroll:true});
     track("line_review");
   }
   function rememberFilter(){
@@ -277,6 +375,19 @@
   }
   if ($("#fish-search")) {
     var searchTimer;
+    $("#batch-open").onclick=()=>openBatch();
+    $("#batch-start").onclick=reviewBatch;
+    $("#line-sample").onclick=()=>{
+      $("#fish-search").value=$("#line-sample bdi").textContent;
+      setFilter("all");rememberFilter();
+      $("#line-open").focus();
+    };
+    $("#fish-search").addEventListener("paste",event=>{
+      const raw=event.clipboardData?.getData("text/plain");
+      if (raw && (/[\r\n]/.test(raw.trim()) || raw.length>100)) {
+        event.preventDefault();openBatch(raw);
+      }
+    });
     if (typeof cachedCatalog.query==="string") $("#fish-search").value=cachedCatalog.query.slice(0,100);
     $("#fish-search").oninput=function(){
       renderFish();
@@ -360,13 +471,18 @@
     return item.id === "other" ? "other:" + item.custom.trim().toLowerCase() : item.id;
   }
   function same(a, b) { return keyOf(a) === keyOf(b); }
+  function slot(a,b) { return same(a,b) && a.size===b.size && (a.target||"")===(b.target||""); }
+  function sizeLabel(row,english=false) {
+    const grade=english ? SIZE_EN[row.size]||"-" : t(row.size?"size_"+row.size:"choose");
+    return row.target ? grade+" · "+row.target : grade;
+  }
   function isQty(value) { return Number.isSafeInteger(value) && value > 0; }
 
   function addItem(id, custom, extra) {
     var item = { id: id, custom: custom || "", size: "", qty: null };
     var rows = cart.filter(function (c) { return same(c, item); });
     var pending = rows.find(function (c) { return !c.size; });
-    if (rows.length && (!extra || pending || rows.length >= sizes.length)) {
+    if (rows.length && (!extra || pending || sizes.every(k=>rows.some(c=>c.size===k&&!c.target)))) {
       track("quote_view",{source:"item"});
       var index = cart.indexOf(pending || rows[0]);
       var row = $("#cart-body").children[index];
@@ -383,8 +499,8 @@
   }
 
   function totals(){ return summaryFor(cart); }
-  function validCount(input) {
-    return /^[0-9]+$/.test(input.value) && isQty(input.valueAsNumber);
+  function quantity(input) {
+    return Number(pages.countValue(input.value)) || null;
   }
   function saveCart() {
     if (!pending.quote && !sending) clearReceipt("quote");
@@ -403,7 +519,7 @@
     btn.textContent=t("copy_list");
   }
   $("#copy-list").onclick=async function(){
-    const text=cart.map(c=>speciesLabel(c)+" | "+(SIZE_EN[c.size]||"-")+" | "+(c.qty||"-")).join("\n");
+    const text=cart.map(c=>speciesLabel(c)+" | "+sizeLabel(c,true)+" | "+(c.qty||"-")).join("\n");
     try {await navigator.clipboard.writeText(text);this.textContent=t("copied");}
     catch(_){const box=$("#manual-list");box.value=text;box.hidden=false;box.focus();box.select();}
   };
@@ -423,14 +539,19 @@
       var tr = el("tr", {"data-uid":item.uid});
       var label = speciesLabel(item);
       var name = el("td", { "data-label": t("col_species") }, label);
+      const edit=el("button",{type:"button",class:"row-target","aria-label":t("target")+" · "+label+" · "+sizeLabel(item)},item.target||"+ "+t("target"));
+      edit.onclick=()=>reviewLine(label,SPECIES.find(s=>s.id===item.id),{item});
+      name.append(edit);
       tr.appendChild(name);
-      label=(i+1)+" · "+label+" · "+t(item.size?"size_"+item.size:"choose");
+      label=(i+1)+" · "+label+" · "+sizeLabel(item);
       var tdSize = el("td", { "data-label": t("col_size") });
       var sel = el("select", { "aria-label": label+" · "+t("col_size"), required:"" });
       sel.appendChild(el("option",{value:"",disabled:""},t("choose")));
       sizes.forEach(function (k) {
         var o = el("option", { value:k }, t("size_"+k));
-        o.disabled = cart.some(function (c) { return same(c,item) && c!==item && c.size===k; });
+        o.disabled = cart.some(function (c) { return c!==item && slot(c,{...item,size:k}); });
+        const exact=item.target && pages.targetLength(item.target)?.size;
+        if (exact && k!==exact && k!=="mix") o.disabled=true;
         sel.appendChild(o);
       });
       sel.value = item.size;
@@ -443,10 +564,10 @@
       };
       tdSize.appendChild(sel);
       var tdQty = el("td", { "data-label": t("col_qty") });
-      var qty = el("input", { type:"number", required:"", inputmode:"numeric", min:"1", step:"1",
+      var qty = el("input", { type:"text", required:"", inputmode:"numeric", autocomplete:"off",
         value:isQty(item.qty) ? item.qty : "", placeholder:"—", "aria-label":label+" · "+t("col_qty") });
       qty.oninput = function () {
-        item.qty = validCount(qty) ? qty.valueAsNumber : null;
+        item.qty = quantity(qty);
         qty.setCustomValidity(item.qty === null ? t("qty_error") : "");
         saveCart();
       };
@@ -459,7 +580,7 @@
         (next ? next.querySelector("select") : $("#add-species")).focus();
       };
       var rows = cart.filter(function(c) {return same(c,item);});
-      if (rows.length < sizes.length && rows[rows.length-1]===item) {
+      if (!sizes.every(k=>rows.some(c=>c.size===k&&!c.target)) && rows[rows.length-1]===item) {
         var more = el("button",{type:"button","class":"add-size","aria-label":t("size_extra")+" · "+label}, "+ "+t("size_extra"));
         more.onclick = function () {
           if (!item.size) { sel.reportValidity(); return; }
@@ -524,7 +645,7 @@
     const name=id==="other"?$("#add-other").value.trim():"";
     if (id==="other") {
       if (!name) {$("#add-other").focus();return;}
-      if (pages.purchaseLine(name).structured) return reviewLine(name,null,true);
+      if (pages.purchaseLine(name).structured) return reviewLine(name,null,{fromEditor:true});
       const catalog=SPECIES.find(s=>[s.trade,s.name,s.trade+" ("+s.name+")"].some(x=>x.toLowerCase()===name.toLowerCase()));
       if (catalog) {
         if (!window.confirm(t("same_name").replace("{fish}",catalog.trade))) {
@@ -570,9 +691,9 @@
       "Items:"
     ];
     cart.forEach(function (c, i) {
-      lines.push((i + 1) + ". " + speciesLabel(c) + " | " + SIZE_EN[c.size] + " | " + c.qty + " pcs");
+      lines.push((i + 1) + ". " + speciesLabel(c) + " | " + sizeLabel(c,true) + " | " + c.qty + " pcs");
     });
-    lines.push("Total: " + cart.reduce(function(n,c){return n+c.qty;},0) + " pcs");
+    lines.push("Total: " + totalCount(cart) + " pcs");
     if (f.mixed) lines.push("Please check mixed-box options.");
     lines.push("", "Notes:", f.notes || "-");
     return lines.join("\n");
@@ -641,8 +762,9 @@
     } catch(e) {}
   }
 
-  function publicRows() {
-    return cart.map(({id,custom,size,qty})=>({id,custom:custom||"",size,qty}));
+  function publicRows(rows=cart) {
+    // Preserve the keys of pre-upgrade drafts that have no target length.
+    return rows.map(({id,custom,size,qty,target})=>({id,custom:custom||"",size,qty,...(target?{target}:{})}));
   }
   function payload(type, fields) {
     var quote = type === "quote";
@@ -661,7 +783,7 @@
     if (pages.routes.includes(route)) text+="\n\nWebsite page: "+pages.url(lang,route);
     if (previous) text+="\n\nPrevious request reference: "+previous;
     return {fields:{...fields},rows:quote?cart.map(row=>({...row})):[],lang:lang,
-      key:key, ref:ref, subject:subject + " ("+fields.country+")", text:text, email:fields.email};
+      previous:previous||null, key:key, ref:ref, subject:subject + " ("+fields.country+")", text:text, email:fields.email};
   }
 
   function channel(type) {
@@ -692,12 +814,17 @@
     }
     ["wa","mail"].forEach(function(k){$(ui.prefix+k).removeAttribute("href");});
   }
+  function totalCount(rows) {
+    if (!rows.every(row=>isQty(row.qty))) return "—";
+    const sum=rows.reduce((total,row)=>total+BigInt(row.qty),0n);
+    return sum<=Number.MAX_SAFE_INTEGER ? Number(sum) : String(sum);
+  }
   function summaryFor(rows) {
     return t("summary").replace("{n}",new Set(rows.map(keyOf)).size)
-      .replace("{q}",rows.every(r=>isQty(r.qty))?rows.reduce((sum,row)=>sum+row.qty,0):"—");
+      .replace("{q}",totalCount(rows));
   }
   function countLabel(key, rows) {
-    const count=rows.every(row=>isQty(row.qty)) ? rows.reduce((n,r)=>n+r.qty,0) : "—";
+    const count=totalCount(rows);
     return t(key).replace("{q}",count);
   }
   function differentList(data) {
@@ -713,7 +840,27 @@
   function revisionFor(data,form) {
     const fields=readDetails(form);
     if (!sameBuyer(data,fields) || !changedFields(data,fields).length) return null;
-    return {ref:data.ref,fields,rows:(cart.length?publicRows():data.rows).map(({id,custom,size,qty})=>({id,custom,size,qty}))};
+    return {ref:data.ref,fields,rows:publicRows(cart.length?cart:data.rows)};
+  }
+  function matchesEdit(edit,fields,rows) {
+    return !changedFields(edit,fields).length &&
+      JSON.stringify(publicRows(edit.rows))===JSON.stringify(publicRows(rows));
+  }
+  function finishRevision(data) {
+    // Both the main form and the resume action can submit the same edit.
+    // Match the submitted snapshot, never whatever the buyer is typing now.
+    const items=tabState("revisions")||[];
+    const remaining=items.filter(edit=>!(edit.ref===data.previous && matchesEdit(edit,data.fields,data.rows)));
+    if (remaining.length!==items.length) tabState("revisions",remaining.length?remaining:null);
+    if (tabState("editing")?.ref===data.previous) tabState("editing",null);
+  }
+  function retainRevision(data,revision) {
+    finishRevision(data);
+    if (revision && matchesEdit(revision,readDetails($("#order-form")),cart)) {
+      // These edits are already live, so do not create a second resumable copy.
+      tabState("editing",{ref:revision.ref,fields:revision.fields});
+    } else if (revision) saveRevision(revision);
+    renderRevisions();
   }
   function saveRevision(edit) {
     if (!edit) return;
@@ -727,8 +874,7 @@
     // settles. Reconcile only after both halves of that exact draft are back.
     const active=tabState("editing");
     if (active && items[0]?.ref===active.ref &&
-        !changedFields(items[0],readDetails($("#order-form"))).length &&
-        items[0].rows.every(r=>cart.some(c=>same(c,r)&&c.size===r.size&&c.qty===r.qty))) {
+        matchesEdit(items[0],readDetails($("#order-form")),cart)) {
       items.shift();
       tabState("revisions",items.length?items:null);
     }
@@ -751,18 +897,20 @@
       if (sending || (tabState("revisions")||[])[0]?.ref!==edit.ref) return;
       const form=$("#order-form"),fields=readDetails(form);
       const differs=Object.keys(fields).some(k=>fields[k] && fields[k]!==edit.fields[k]);
-      const conflict=cart.some(c=>!edit.rows.some(r=>same(c,r) && c.size===r.size && c.qty===r.qty));
+      const conflict=cart.some(c=>!edit.rows.some(r=>slot(c,r) && c.qty===r.qty));
       if (conflict || differs || pending.quote || staged) {
         status.textContent=t("edit_conflict");
         return;
       }
       for (const row of edit.rows) {
-        if (!cart.some(c=>same(c,row)&&c.size===row.size)) cart.push({...row});
+        if (!cart.some(c=>slot(c,row))) cart.push({...row});
       }
       for (const [k,v] of Object.entries(edit.fields)) {
         if (k==="mixed") form.elements.mixed.checked=!!v;
         else form.elements[k].value=v;
       }
+      tabState("shipment_owners",null);
+      rememberShipment(form);
       draft(form,"save");checkDate();validateText(form);
       tabState("editing",{ref:edit.ref,fields:edit.fields});
       clearReceipt("quote");saveCart();
@@ -773,7 +921,9 @@
   }
   function relatedQuote(fields) {
     const prior=pending.quote||tabState("editing");
-    return sameBuyer(prior,fields)?prior.ref:null;
+    if (sameBuyer(prior,fields)) return prior.ref;
+    // Include drafts saved by the previous release.
+    return (tabState("revisions")||[]).find(edit=>matchesEdit(edit,fields,cart))?.ref||null;
   }
   function sameBuyer(data,fields) {
     return !!data?.fields && ["name","email","company","phone"].every(k=>data.fields[k]===fields[k]);
@@ -824,7 +974,7 @@
   function showReceipt(type, data) {
     const key="last_"+type, ui=channel(type);
     const last=data ? {ref:data.ref,at:Date.now(),
-      count:data.rows.reduce((total,row)=>total+row.qty,0)} : tabState(key);
+      count:totalCount(data.rows)} : tabState(key);
     if (!last) return;
     const remaining=receiptLifetime-(Date.now()-last.at);
     if (!(remaining>0 && remaining<=receiptLifetime) || !/^L[CQ]-\d{6}-[0-9A-F]{8}$/.test(last.ref)) {
@@ -862,6 +1012,71 @@
     ui.msg.replaceChildren(el("span",{class:"receipt-head"},label),el("span",{class:"receipt-info"},info),line);
     if (type==="quote") updateRetryLabel();
   }
+  const shipmentKeys=["airport","date","mixed","notes"];
+  const identityKeys=["name","email","country","company"];
+  function rememberShipment(form,edited) {
+    const now=readDetails(form), owners=tabState("shipment_owners")||{};
+    for (const key of shipmentKeys) {
+      if (!now[key]) {delete owners[key];continue;}
+      if (key===edited || !owners[key]) owners[key]={};
+      // A contact entered for the first time can complete an unfinished draft.
+      for (const k of identityKeys) if (!owners[key][k] && now[k]) owners[key][k]=now[k];
+    }
+    tabState("shipment_owners",Object.keys(owners).length?owners:null);
+  }
+  function shippingOptions(now,keys) {
+    const box=$("#buyer-shipping");
+    box.replaceChildren();
+    for (const key of keys) {
+      if (!now[key]) continue;
+      const label=el("label",{class:"mixed-box"});
+      const text=t(key==="mixed"?"mix_boxes":"f_"+key);
+      label.append(el("input",{type:"checkbox",value:key}),
+        el("span",{dir:"auto"},text+(key==="mixed"?"":" · "+now[key])));
+      box.append(label);
+    }
+    box.hidden=!box.childElementCount;
+    return box;
+  }
+  function applyShipping(form,keys) {
+    for (const key of keys) {
+      if ($("#buyer-shipping").querySelector('input[value="'+key+'"]:checked')) continue;
+      if (key==="mixed") form.elements.mixed.checked=false;
+      else form.elements[key].value="";
+    }
+    tabState("shipment_owners",null);
+    rememberShipment(form);
+    checkDate();
+  }
+  // A buyer can also replace details manually, including after a page reload.
+  function shipmentReady(proceed) {
+    const owners=tabState("shipment_owners");
+    if (!owners) return true;
+    const form=$("#order-form"),now=readDetails(form);
+    const stale=shipmentKeys.filter(key=>now[key] && owners[key] &&
+      identityKeys.some(k=>owners[key][k] && owners[key][k]!==now[k]));
+    if (!stale.length) return true;
+    const sheet=$("#buyer-choice"),box=shippingOptions(now,stale);
+    $("#buyer-compare").replaceChildren();
+    $("#buyer-warn").textContent=t("verify_shipping");
+    $("#buyer-keep").textContent=t("close");
+    $("#buyer-use").textContent=t("line_save");
+    $("#buyer-keep").onclick=()=>sheet.close();
+    $("#buyer-use").onclick=()=>{
+      applyShipping(form,stale);
+      draft(form,"save");
+      validateText(form);
+      sheet.close();
+      proceed();
+    };
+    sheet.onclose=()=>{
+      if (sheet.open) return;
+      box.replaceChildren();
+      $("#buyer-use").onclick=$("#buyer-keep").onclick=null;
+    };
+    sheet.showModal();
+    return false;
+  }
   function reuseBuyer(data,button) {
     if (sending) return;
     const form=$("#order-form"),now=readDetails(form),next=data.fields;
@@ -875,6 +1090,8 @@
         // contact details or silently keep an airport from a different shipment.
         const changes={company:"",name:"",phone:"",airport:"",email:next.email,country:next.country};
         for (const [key,val] of Object.entries(changes)) form.elements[key].value=val;
+        applyShipping(form,["date","mixed","notes"]);
+        tabState("editing",null);
         form.elements.email.dispatchEvent(new Event("input",{bubbles:true}));
         validateText(form);
       }
@@ -887,7 +1104,11 @@
       if (cart.length && use) form.elements.name.focus();
     }
     if (sameContact) return finish(false);
-    if (!["company","name","phone","airport","email","country"].some(key=>now[key])) return finish(true);
+    const shipping=shippingOptions(now,["date","mixed","notes"]);
+    $("#buyer-warn").textContent=t("buyer_warn");
+    $("#buyer-keep").textContent=t("buyer_old");
+    $("#buyer-use").textContent=t("buyer_new");
+    if (!Object.values(now).some(Boolean)) return finish(true);
     const panel=$("#buyer-compare");
     panel.replaceChildren();
     for(const [label,values] of [["details_title",now],["stock_link",next]]) {
@@ -903,7 +1124,7 @@
     }
     $("#buyer-keep").onclick=()=>finish(false);
     $("#buyer-use").onclick=()=>finish(true);
-    sheet.onclose=()=>{panel.replaceChildren();$("#buyer-use").onclick=$("#buyer-keep").onclick=null;};
+    sheet.onclose=()=>{panel.replaceChildren();shipping.replaceChildren();$("#buyer-use").onclick=$("#buyer-keep").onclick=null;};
     sheet.showModal();
     track("buyer_compare");
   }
@@ -974,9 +1195,9 @@
     const fields=type==="stock"?stockDetails():readDetails(ui.form);
     const unchanged=JSON.stringify(fields)===JSON.stringify(data.fields);
     keepPending(type,null);
+    if (type==="quote") retainRevision(data,revisionFor(data,ui.form));
     if (!unchanged) {
       if(type==="quote") {
-        saveRevision(revisionFor(data,ui.form));
         clearReceipt(type);
         if (sameBuyer(data,fields)) showReceipt(type,data);
       }
@@ -1002,6 +1223,8 @@
     var retry=!!original || data===pending[type];
     const revisionRef=isQuote && !retry && relatedQuote(fields);
     const revision=isQuote && retry && revisionFor(data,ui.form);
+    // An original retry must not remove unchanged siblings from an edited list.
+    const keepList=isQuote && retry && cart.length && sameBuyer(data,readDetails(ui.form)) && differentList(data);
     forgetReceipt(type);
     keepPending(type,data);
     draft(ui.form,"save");
@@ -1037,7 +1260,7 @@
         ui.msg.className="form-msg waiting";
         track(type+"_shared");
       });
-      if (ok && isQuote) await quotes.acknowledge(reviewedRows || data.rows);
+      if (ok && isQuote && !keepList) await quotes.acknowledge(reviewedRows || data.rows);
     } catch (_) {
       // Leave the saved request available if the outcome is unknown.
     } finally {
@@ -1053,8 +1276,8 @@
       if (isQuote) $("#buyer-notice").hidden=true;
       started[type]=false;
       if (isQuote) {
-        saveRevision(revision);
-        tabState("editing",null);
+        retainRevision(data,revision);
+        if (keepList && !revision) tabState("editing",{ref:data.ref,fields:data.fields});
         $("#review-body").replaceChildren();
         $("#sync-note").hidden=!cart.length;
       }
@@ -1137,9 +1360,9 @@
     cart.forEach(function(item,i) {
       var row = $("#cart-body").children[i];
       var qty = row.querySelector("input");
-      item.qty = validCount(qty) ? qty.valueAsNumber : null;
+      item.qty = quantity(qty);
       qty.setCustomValidity(item.qty===null ? t("qty_error") : "");
-      var dupe = item.size && cart.slice(0,i).some(function(c){return same(c,item)&&c.size===item.size;});
+      var dupe = item.size && cart.slice(0,i).some(function(c){return slot(c,item);});
       row.querySelector("select").setCustomValidity(dupe ? t("duplicate") : "");
     });
     saveCart();
@@ -1177,7 +1400,7 @@
     }
     rows.forEach(function(c) {
       const row=el("div",{"class":"review-row"});
-      row.append(el("b",{dir:"auto"},speciesLabel(c)),el("span",{},t("size_"+c.size)+" × "+c.qty));
+      row.append(el("b",{dir:"auto"},speciesLabel(c)),el("span",{},sizeLabel(c)+" × "+c.qty));
       box.appendChild(row);
     });
     box.appendChild(el("p",{"class":"totals"},summaryFor(rows)));
@@ -1207,6 +1430,7 @@
     }
     if (!pending.quote) clearReceipt("quote");
     if (!validateQuote(this)) {track("quote_invalid");return;}
+    if (!shipmentReady(()=>this.requestSubmit())) return;
     begin("quote");
     const fields=readDetails(this);
     const original=pending.quote?.key===JSON.stringify([fields,publicRows()]) &&
@@ -1435,6 +1659,7 @@
     $("#buyer-notice").hidden=true;
     $("#line-query").textContent="";
     $("#line-form").reset();
+    if ($("#batch-text")) $("#batch-text").value="";
     tabState("catalog",null);
     if ($("#fish-search")) { $("#fish-search").value=""; setFilter("all"); }
     renderSpeciesSelect();
@@ -1477,6 +1702,7 @@
       button.textContent=ready?t("air_list")+" · "+totals():"";
       button.onclick=function(){
         if (quotes.sync() || sending || button.hidden || sheet.open) return;
+        if (!shipmentReady(()=>button.click())) return;
         const form=$("#order-form").elements;
         const airport=$("#air-destination");
         airport.value=form.airport.value.trim();
@@ -1500,7 +1726,7 @@
     const lines=[t("air_intro")];
     if (airport) lines.push(t("f_airport")+" · "+airport);
     if ($("#air-date").checked && date && date>=todayInMalawi()) lines.push(t("f_date")+" · "+date);
-    for (const row of cart) lines.push(speciesLabel(row)+" · "+t("size_"+row.size)+" × "+row.qty);
+    for (const row of cart) lines.push(speciesLabel(row)+" · "+sizeLabel(row)+" × "+row.qty);
     lines.push(summaryFor(cart));
     if (form.mixed.checked) lines.push(t("mix_boxes"));
     const message=lines.join("\n");
@@ -1640,12 +1866,13 @@
   function validRow(c) {
     if (!c || !(SPECIES.some(s=>s.id===c.id) ||
         (c.id==="other" && typeof c.custom==="string" && c.custom.trim()))) return false;
+    if (c.target && (typeof c.target!=="string" || pages.targetLength(c.target)?.length!==c.target)) return false;
     if (!sizes.includes(c.size)) c.size="";
     if (!isQty(c.qty)) c.qty=null;
     return true;
   }
   function conflict(local,remote) {
-    var describe=row=>row ? speciesLabel(row)+" · "+t(row.size?"size_"+row.size:"choose")+" × "+(row.qty||"—") : t("removed");
+    var describe=row=>row ? speciesLabel(row)+" · "+sizeLabel(row)+" × "+(row.qty||"—") : t("removed");
     return window.confirm(t("conflict").replace("{a}",()=>describe(local)).replace("{b}",()=>describe(remote)));
   }
   function onCartChange(rows) {
@@ -1768,6 +1995,7 @@
   // Contact fields stay in this tab and survive reloads until cleared or sent.
   function draft(form, mode) {
     if (!form) return;
+    if (form.id==="order-form" && mode==="clear") tabState("shipment_owners",null);
     var k = "lawncam_draft_"+form.id;
     try {
       if (mode==="clear") { sessionStorage.removeItem(k); return; }
@@ -1819,12 +2047,14 @@
     var form = $(selector);
     if (!form) return;
     draft(form,"restore");
+    if (form.id==="order-form") rememberShipment(form);
     validateText(form);
     const type=selector==="#quick"?"stock":"quote";
     form.addEventListener("input",function(){ begin(type); });
     form.addEventListener("input",function(e) {
       if(type==="quote") $("#buyer-notice").hidden=true;
       if (e.target.name && e.target.name!=="botcheck") {
+        if (type==="quote") rememberShipment(form,e.target.name);
         draft(form,"save");
         if(e.target.type==="email") e.target.setCustomValidity("");
         if (type==="quote" && pending.quote && !sending && sameBuyer(pending.quote,readDetails(form))) {

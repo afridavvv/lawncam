@@ -174,6 +174,10 @@
           </div>
           <div class="catalog-links"><a id="catalog-all" href="/stock-list/#fish"><span data-i18n="all_catalog"></span> <svg class="ico flip" aria-hidden="true"><use href="#i-arrow"/></svg></a><a id="catalog-stock" href="/stock-list/" data-i18n="hero_cta"></a><a href="#order-form" data-i18n="nav_order"></a></div>
         </div>
+        <div class="purchase-tools">
+          <button id="line-sample" type="button"><span data-i18n="try_line"></span> <bdi dir="ltr">Demasoni 5cm × 20</bdi></button>
+          <button id="batch-open" type="button" data-i18n="batch_open"></button>
+        </div>
         <p id="size-match" class="match-info" data-i18n="match_note" hidden></p>
         <div id="purchase" class="intent" hidden>
           <div><b id="line-species" dir="auto"></b><p id="line-summary"></p></div>
@@ -450,9 +454,18 @@
       <button class="dismiss" type="button" data-i18n-attr="aria-label:close">×</button>
       <h2 id="buyer-heading" data-i18n="buyer_title"></h2>
       <div id="buyer-compare"></div>
-      <p class="change-alert" data-i18n="buyer_warn"></p>
+      <p id="buyer-warn" class="change-alert" data-i18n="buyer_warn"></p>
+      <div id="buyer-shipping"></div>
       <button type="button" id="buyer-keep" class="btn btn-dark btn-block" data-i18n="buyer_old"></button>
       <button type="button" id="buyer-use" class="btn btn-line btn-block" data-i18n="buyer_new"></button>
+    </dialog>
+    <dialog class="sheet decision" id="batch" aria-labelledby="batch-heading">
+      <button class="dismiss" type="button" data-i18n-attr="aria-label:close">×</button>
+      <h2 id="batch-heading" data-i18n="batch_open"></h2>
+      <label for="batch-text" data-i18n="batch_note"></label>
+      <textarea id="batch-text" dir="auto" rows="6" spellcheck="false" placeholder="Demasoni 5cm × 20&#10;Venustus 10cm × 30"></textarea>
+      <p role="alert" id="batch-error" class="change-alert" data-i18n="batch_error" hidden></p>
+      <button type="button" id="batch-start" class="btn btn-primary btn-block" data-i18n="batch_start"></button>
     </dialog>
     <dialog class="sheet decision" id="line-review" aria-labelledby="line-title">
       <button class="dismiss" type="button" data-i18n-attr="aria-label:close">×</button>
@@ -461,10 +474,13 @@
       <p id="line-note" data-i18n="line_hint"></p>
       <form inert id="line-form" onsubmit="return false">
         <label><span data-i18n="col_species"></span><input type="text" id="line-name" dir="auto" maxlength="120" required></label>
+        <label><span data-i18n="target"></span><input type="text" dir="ltr" id="line-length" placeholder="5 / 5–8 / 8+" autocomplete="off"></label>
         <label><span data-i18n="col_size"></span><select id="line-grade" required></select></label>
-        <label><span data-i18n="col_qty"></span><input id="line-qty" type="number" inputmode="numeric" required min="1" step="1"></label>
+        <label><span data-i18n="col_qty"></span><input id="line-qty" type="text" inputmode="numeric" autocomplete="off" required></label>
         <p id="line-error" class="change-alert" role="alert" hidden></p>
+        <button type="button" id="line-merge" class="btn btn-dark btn-block" hidden></button>
         <button type="submit" class="btn btn-primary btn-block" id="line-confirm" data-i18n="line_confirm"></button>
+        <button type="button" id="line-skip" class="text-link" data-i18n="line_skip" hidden></button>
       </form>
     </dialog>
     <dialog class="sheet decision" id="freight-review" aria-labelledby="freight-title">

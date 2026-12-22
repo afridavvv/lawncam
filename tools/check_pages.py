@@ -89,6 +89,10 @@ def check(folder):
             assert len(alts) == len(alternates) and {x["hreflang"]: x["href"] for x in alts} == alternates, here
             assert {x["hreflang"]: SITE + x["href"] for x in page.get("a") if "hreflang" in x} == expected, here
             assert [x["content"] for x in page.get("meta") if x.get("property") == "og:url"] == [here], here
+            social = {x.get("property"): x.get("content") for x in page.get("meta") if x.get("property")}
+            assert social["og:image:alt"] and social["og:image"].startswith(SITE + "/assets/photos/"), here
+            assert (folder / urlsplit(social["og:image"]).path[1:]).is_file(), here
+            assert social["og:title"] and social["og:description"], here
             titles.add(re.search(r"<title[^>]*>(.+?)</title>", html)[1])
             descs.add(next(x["content"] for x in page.get("meta") if x.get("name") == "description"))
             schema = [json.loads(s) for s in re.findall(r'<script type="application/ld\+json">(.*?)</script>', html)]
