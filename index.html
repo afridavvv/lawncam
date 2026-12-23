@@ -491,13 +491,15 @@
       <button class="dismiss" type="button" data-i18n-attr="aria-label:close">×</button>
       <h2 id="line-title" data-i18n="line_review"></h2>
       <p id="line-query" dir="auto"></p>
+      <div id="line-context" dir="auto"></div>
+      <div id="line-draft" tabindex="-1" hidden><span data-i18n="line_restored"></span> <button type="button" class="text-link" id="line-revert" data-i18n="line_revert"></button></div>
       <p id="line-note" data-i18n="line_hint"></p>
       <form inert id="line-form" onsubmit="return false">
         <label><span data-i18n="col_species"></span><input type="text" id="line-name" dir="auto" maxlength="120" required></label>
         <label id="species-choice" hidden><span data-i18n="choose_match"></span><select id="line-match"></select></label>
         <label><span data-i18n="target"></span><input type="text" dir="ltr" id="line-length" placeholder="5 / 5–8 / 8+" autocomplete="off"></label>
         <label><span data-i18n="col_size"></span><select id="line-grade" required></select></label>
-        <label><span data-i18n="col_qty"></span><input id="line-qty" type="text" inputmode="numeric" autocomplete="off" required></label>
+        <label><span data-i18n="col_qty"></span><input id="line-qty" aria-describedby="line-query" type="text" inputmode="numeric" autocomplete="off" required></label>
         <p id="line-error" class="change-alert" role="alert" hidden></p>
         <div class="line-actions">
         <button type="button" id="line-merge" class="btn btn-dark btn-block" hidden></button>

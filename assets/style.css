@@ -993,3 +993,24 @@ html:not(.ready) .batch-direct {visibility:hidden}
 #partial-status {white-space:pre-line}
 #map-total {unicode-bidi:plaintext}
 #queue-card .text-link {text-align:start}
+
+/* Keep field context readable when the keyboard reduces the visual viewport. */
+#map-total bdi {display:block;margin-top:5px;font-weight:500}
+#map-total.attention,#line-draft {background:#fff2d8;color:#64430f}
+#line-draft {padding:8px 12px;font-weight:600;border-radius:10px;margin-block:10px}
+#line-title bdi {white-space:nowrap}
+#line-draft span {margin-inline-end:6px}
+#line-draft:focus {outline:2px solid #97610b;outline-offset:2px}
+#line-draft button,.review-check button {min-height:44px;padding:6px 0;margin:0}
+#line-context {display:none}
+#line-review.compact {scroll-padding-block-start:54px}
+#line-review.compact #line-context {
+  display:block;position:sticky;top:0;z-index:2;background:#075355;color:white;box-shadow:0 -16px var(--paper),0 4px var(--paper);
+  border-radius:9px;padding:7px 10px;font-size:.88rem;font-weight:650;line-height:1.35;
+  text-overflow:ellipsis;overflow:hidden;white-space:nowrap
+}
+#line-review.compact #line-query {margin-block:4px}
+.review-check {display:flex;align-items:center;justify-content:flex-end;gap:12px;
+  border-bottom:1px solid #ccdbdd;font-size:.9rem;color:#37565f}
+.review-check bdi {margin-inline-end:auto;white-space:pre-line;overflow-wrap:anywhere;min-width:0}
+.review-check button {flex:none}

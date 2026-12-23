@@ -48,7 +48,7 @@ async function generate(){
         </style>
         <article><header><img width="78" src="/assets/logo-mark.png"><img width="330" src="/assets/logo-text.png"></header>
           <main dir="auto"><p>${t.hero_kicker}</p><h1>${title}</h1></main>
-          <footer>lawncammw.com</footer></article>
+          <footer>www.lawncammw.com</footer></article>
         <figure class="${type}"><img src="${picture.src}">${stock?"<b>Deep Water Hap · <i>Placidochromis electra</i></b>":""}<small>${picture.author} · Wikimedia Commons · ${picture.license}</small></figure></html>`);
       const size=await page.evaluate(async()=>{
         await document.fonts.ready;

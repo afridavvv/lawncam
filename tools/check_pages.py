@@ -79,8 +79,14 @@ def check(folder):
             scripts = [urlsplit(x["src"]).path for x in page.get("script") if x.get("src")]
             assert scripts.index("/assets/quote-store.js") < scripts.index("/assets/enquiry.js") < scripts.index("/assets/app.js"), here
             assert "/assets/locales/" + code + ".js" in scripts and "/assets/i18n.js" not in scripts, here
+            preload = [x for x in page.get("link") if x.get("as") == "image"]
+            assert len(preload) == int(route in ("/", "/stock-list/")), here
             for link in page.get("link"):
-                if link["href"].startswith("/"):
+                if link.get("as") == "image":
+                    assert link["rel"] == "preload" and link["fetchpriority"] == "high", here
+                    assert any(x.get("srcset") == link["imagesrcset"] and x.get("sizes") == link["imagesizes"]
+                               for x in page.get("source")), here
+                elif link["href"].startswith("/"):
                     assert (folder / urlsplit(link["href"]).path[1:]).is_file(), (here, link["href"])
             assert page.get("html")[0]["lang"] == code, here
             assert page.get("html")[0]["dir"] == ("rtl" if code == "ar" else "ltr"), here
@@ -102,6 +108,10 @@ def check(folder):
             descs.add(next(x["content"] for x in page.get("meta") if x.get("name") == "description"))
             schema = [json.loads(s) for s in re.findall(r'<script type="application/ld\+json">(.*?)</script>', html)]
             assert schema[0]["@type"] == "Organization", here
+            webpage, = [item for item in schema if item["@type"] == "WebPage"]
+            assert webpage["inLanguage"] == code and webpage["url"] == here, here
+            assert webpage["isPartOf"]["url"] == SITE + "/", here
+            assert webpage["name"] == social["og:title"] and webpage["description"] == social["og:description"], here
             if route != "/":
                 assert schema[-1]["@type"] == "BreadcrumbList", here
                 assert schema[-1]["itemListElement"][-1]["item"] == here, here

@@ -122,7 +122,45 @@ function checkSearch() {
   assert.equal(pages.purchaseLine("Demasoni\t5\t200尾",map).length,"5 cm");
   assert.equal(pages.purchaseLine("Venustus\t10cm\t\t150",map).qty,"");
   assert.equal(pages.purchaseLine("Venustus\t10cm\t2 boxes\t100",map).qty,"");
+  const csv=["Demasoni, 5cm,20,100","Venustus, 10cm,30,150"];
+  const table=pages.columnPlan(csv);
+  assert.equal(table.width,4);
+  const csvMap=pages.columnMap(table,map,false);
+  assert.equal(csv.reduce((sum,line)=>sum+Number(pages.purchaseLine(line,csvMap).qty),0),50);
+  for (const line of [...csv,"Demasoni,5cm,20,100","Demasoni， 5cm，20，100"]) {
+    const item=pages.purchaseLine(line);
+    assert.equal(item.qty,"");
+    assert.ok(item.columns && item.issue);
+  }
+  assert.equal(pages.columnPlan([...order,"Venustus\t30\t150"]).bad,3);
+  assert.equal(pages.columnPlan([...csv,'Venustus,"10cm,30,150']).bad,3);
+  assert.equal(pages.purchaseLine('Venustus,"10cm","1,200",150',csvMap).qty,"1200");
+  assert.equal(pages.purchaseLine("Venustus,10cm,150",csvMap).qty,"");
+  for (const [header,raw,expected] of [
+    ["Length (mm)","50","5 cm"],["长度（毫米）","100","10 cm"],
+    ["Size in cm","5","5 cm"],["Length (mm)","6cm","6 cm"],["Size (inch)","2","5.08 cm"],
+    ["Length mm","50–80","5–8 cm"],["Length (mm)","<50","<5 cm"]
+  ]){
+    const plan=pages.columnPlan(["Fish;"+header+";Qty","Demasoni;"+raw+";20"]);
+    assert.ok(plan.heading);
+    assert.equal(pages.purchaseLine("Demasoni;"+raw+";20",pages.columnMap(plan,map,true)).length,expected);
+  }
+  for(const header of ["Boxes","Pairs","价格","Price (USD)","箱数","Prix","Цена","单价","السعر"]){
+    const plan=pages.columnPlan(["Fish\tLength\t"+header,"Demasoni\t5cm\t3"]);
+    for(const skip of [true,false]){
+      const item=pages.purchaseLine("Demasoni\t5cm\t3",pages.columnMap(plan,map,skip));
+      assert.equal(item.qty,"",header);
+      assert.ok(item.issue);
+    }
+  }
+  for(const price of ["USD 100","USD100","100 USD","€ 200","$120","单价100","ZMW 100","5 boxes","3 pairs"]){
+    const item=pages.purchaseLine("Demasoni 5cm "+price);
+    assert.ok(item.issue && !item.qty,price);
+  }
+  assert.ok(pages.purchaseLine("Demasoni 5cm- x20").issue);
   for (const [value,display,grades] of [
+    ["under 5cm","<5 cm","s"],["below 8cm","<8 cm","sm"],["up to 5cm","≤5 cm","sm"],
+    ["at least 8cm","≥8 cm","l"],["8cm and up","8+ cm","l"],
     ["<5 cm","<5 cm","s"],["≤5cm","≤5 cm","sm"],["<8cm","<8 cm","sm"],
     ["<=8cm","≤8 cm","sml"],[">8cm",">8 cm","l"],["≥8 cm","≥8 cm","l"],
     ["8厘米以下","≤8 cm","sml"],["8+ cm","8+ cm","l"],["8厘米以上","8+ cm","l"],

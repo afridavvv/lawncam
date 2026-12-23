@@ -7,17 +7,28 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - name: Redirect chain
+      - name: Check both hosts, protocols and deep links
         run: |
-          for u in http://lawncammw.com/ https://lawncammw.com/ http://www.lawncammw.com/ https://www.lawncammw.com/; do
-            echo "=== $u"
-            curl -sS -o /dev/null --max-time 20 -w '%{http_code} -> %{redirect_url}\n' "$u" || true
+          failed=0
+          for host in www.lawncammw.com lawncammw.com; do
+            for protocol in https http; do
+              for route in / /zh/stock-list/; do
+                url="$protocol://$host$route"
+                target="https://www.lawncammw.com$route"
+                if result=$(curl -sSL --proto-redir '=https' --max-redirs 3 --max-time 25 \
+                    --output /dev/null --write-out '%{http_code} %{url_effective}' "$url") &&
+                    [[ "$result" == "200 $target" ]]; then
+                  echo "$url -> $result"
+                else
+                  echo "::error::$url returned $result, expected 200 $target with a valid certificate"
+                  failed=1
+                fi
+              done
+            done
           done
-          echo "=== full chain from http://lawncammw.com/"
-          curl -sSIL --max-time 30 http://lawncammw.com/ | grep -iE '^(HTTP|location|server)' || true
-          echo "=== full chain from https://www.lawncammw.com/"
-          curl -sSIL --max-time 30 https://www.lawncammw.com/ | grep -iE '^(HTTP|location|server)' || true
+          exit "$failed"
       - name: Certificates
+        if: always()
         run: |
           for h in www.lawncammw.com lawncammw.com; do
             echo "=== $h"
@@ -25,6 +36,7 @@ jobs:
               | openssl x509 -noout -subject -issuer -dates -ext subjectAltName || true
           done
       - name: Analytics snippet on each page
+        if: always()
         run: |
           for p in / /zh/ /fr/ /pt/ /es/ /de/ /ru/ /ar/ /credits.html; do
             n=$(curl -sS --max-time 20 "https://www.lawncammw.com$p" | grep -c 'static.cloudflareinsights.com/beacon.min.js' || true)

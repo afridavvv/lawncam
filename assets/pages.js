@@ -33,9 +33,13 @@ window.LAWNCAM_PAGES = (function () {
     return Number.isSafeInteger(n) && n>0 ? String(n) : "";
   }
   // Keep inequality signs and inclusivity in the value used for display and row identity.
+  function limits(text){
+    return text.replace(/(cm|mm|inches|inch)\s+and up\b/gi,"$1+").replace(/\b(under|below|less than|up to|at most|at least|over|above|more than)\s*(?=\d)/gi,
+      (_,phrase)=>({"up to":"≤","at most":"≤","at least":"≥","above":">","over":">","more than":">"})[phrase.toLowerCase()]||"<");
+  }
   const measure=/(?:(<=|>=|[<>≤≥]|小于|大于|不超过|至少|至多|不足|低于|高于)\s*)?(\d+(?:[.,]\d+)?)\s*(\+)?\s*(?:(cm|mm|公分|厘米|毫米|см|мм|سم|in(?:ch(?:es)?)?|["”″]|英寸)?\s*(?:[-–—~至]|to|à|bis|a)\s*(\d+(?:[.,]\d+)?)\s*)?(cm|mm|см|мм|公分|厘米|毫米|سم|in(?:ch(?:es)?)?|["”″]|英寸)(?:\s*(\+|以上|以下|以内))?/iu;
   function measurement(term) {
-    const text=digits(term), m=text.match(measure);
+    const text=limits(digits(term)), m=text.match(measure);
     if (!m || m[0]!==text) return null;
     const [,prefix,low,before,unit1,high,unit2,after]=m;
     if ([prefix,before,high,after].filter(Boolean).length>1) return null;
@@ -70,7 +74,72 @@ window.LAWNCAM_PAGES = (function () {
   function columnCount(value){
     return countValue(digits(value).match(pieceUnit)?.[1] || "");
   }
-  function cells(input){return input.split("\t").map(digits);}
+  // Keep decimal commas and marked thousands in ordinary text. In a table,
+  // parse quoted fields before interpreting any number, including the last one.
+  function separator(input){
+    input=input.replace(/，/g,",");
+    if (input.includes("\t")) return "\t";
+    if (input.includes(";")) return ";";
+    if (/^[^,\d]+,\s*(?:["\d<>≤≥]|[^,]+,)/u.test(input) ||
+        /(?:cm|mm|厘米|毫米|см|سم|["″])\s*,[^,]*,/iu.test(input)) return ",";
+    return "";
+  }
+  function cells(input,sep){
+    if (!sep || sep==="\t") return input.split("\t").map(digits);
+    if (sep===",") input=input.replace(/，/g,",");
+    const fields=[];
+    let text="",quoted=false,closed=false;
+    for (let i=0;i<input.length;i++){
+      const ch=input[i];
+      if (quoted){
+        if (ch!=='"') text+=ch;
+        else if (input[i+1]==='"') {text+=ch;i++;}
+        else {quoted=false;closed=true;}
+      } else if (ch===sep) {
+        fields.push(digits(text)); text=""; closed=false;
+      } else if (closed && ch.trim()) return null;
+      else if (ch==='"' && !text.trim() && !closed) quoted=true;
+      else text+=ch;
+    }
+    return quoted ? null : fields.concat(digits(text));
+  }
+  const money=/\p{Sc}|(?:^|[^a-z])(?:USD|EUR|GBP|RMB|CNY|JPY|ZAR|MWK|ZMW|AED|CAD|AUD|HKD|KES|INR|BRL|RUB)(?!\p{L})|\b(?:price|cost|rate|amount|total|prix|tarif|preço|valor|precio|importe|preis|kosten)\b|价格|单价|总价|金额|美元|人民币|元|цен[аы]|стоимость|سعر|تكلفة|@/iu;
+  const packs=/\b(?:dozens?|prs|kg|packs?\s+of|box(?:es)?|pairs?|bags?|packs?|cartons?|cases?|boîtes?|paires?|sacs?|caixas?|pares?|cajas?|kartons?|paare?|kisten?)\b|箱|对|袋|包|короб|пар(?:ы)?$|أزواج|صندوق|صناديق/iu;
+  function headerUnit(label){
+    if (/\bmm\b|мм|毫米/iu.test(label)) return "mm";
+    if (/\bcm\b|см|厘米|公分|سم/iu.test(label)) return "cm";
+    if (/\b(?:in|inches|inch)\b|["″]|英寸/iu.test(label)) return "in";
+    return "";
+  }
+  function headerKind(label){
+    if (money.test(label) || packs.test(label)) return "other";
+    if (headerUnit(label) || /size|length|taille|longueur|tamanho|comprimento|tamaño|longitud|größe|länge|体长|规格|长度|размер|длина|الطول|الحجم/iu.test(label)) return "length";
+    if (/qty|quantity|count|pcs|quantité|quantidade|cantidad|menge|anzahl|stück|数量|尾数|колич|шт|الكمية|العدد/iu.test(label)) return "qty";
+    if (/^(?:fish|species|name|poisson|espèce|nome|espécie|especie|nombre|fisch|art|вид|品种|鱼名|名称|النوع|الاسم)$/iu.test(label)) return "name";
+    return "";
+  }
+  function columnPlan(lines){
+    const sep=lines.some(x=>x.includes("\t"))?"\t":lines.map(separator).find(Boolean);
+    if (!sep) return null;
+    const rows=lines.map(line=>cells(line,sep));
+    const width=rows[0]?.length;
+    const bad=rows.findIndex(row=>!row || row.length!==width || width<2);
+    if (bad>=0) return {bad:bad+1};
+    if (sep==="\t" && rows.every(simpleColumns)) return null;
+    const first=rows[0];
+    const heading=first.every(label=>!/\d/.test(label)) && first.some(label=>headerKind(label));
+    return {rows,sep,width,heading,lengthIndex:heading ? first.findIndex(v=>headerKind(v)==="length") : -1};
+  }
+  function columnMap(plan,map,skip){
+    const head=plan.heading || skip ? plan.rows[0] : [];
+    const unit=headerUnit(head[map.length] || "");
+    function wrong(key){
+      const kind=headerKind(head[map[key]] || "");
+      return !!kind && kind!==key;
+    }
+    return {...map,sep:plan.sep,width:plan.width,unit,
+      invalidCount:wrong("qty"),invalidLength:wrong("length"),invalidName:wrong("name")};
+  }
   function simpleColumns(row){
     if (!row[0] || /\d/.test(row[0])) return null;
     if (row.length===2 && columnCount(row[1])) return {name:0,length:-1,qty:1};
@@ -78,26 +147,44 @@ window.LAWNCAM_PAGES = (function () {
     return null;
   }
   function sheetLine(input,columns) {
-    const row=cells(input), map=columns || simpleColumns(row);
-    // Never join spreadsheet cells before countValue processes a single cell.
-    const name=row[map?.name??0] || "", value=row[map?.length] || "";
-    const spec=targetLength(value);
-    const qty=map ? columnCount(row[map.qty] || "") : "";
-    return {name,qty,length:spec?.length ?? value,size:spec?.size||"",range:!!spec?.range,
+    const row=cells(input,columns?.sep || separator(input));
+    if (!row || (columns?.width && row.length!==columns.width))
+      return {name:"",length:"",size:"",qty:"",issue:true,structured:true,columns:true};
+    const map=columns || (input.includes("\t") ? simpleColumns(row) : null);
+    const name=map?.invalidName ? "" : row[map?.name??0] || "";
+    const value=row[map?.length] || "";
+    // Explicit cell units take precedence over the header. Never convert twice.
+    const spec=map?.invalidLength ? null : value && map?.unit
+      ? measurement(value) || measurement(value+" "+map.unit) : targetLength(value);
+    const qty=map && !map.invalidCount && spec && name ? columnCount(row[map.qty] || "") : "";
+    return {name,qty,length:spec?.length ?? (map?.invalidLength?"":value),size:spec?.size||"",range:!!spec?.range,
       structured:true,issue:!qty || !map || !spec || !name,columns:!map};
   }
   function purchaseLine(input,columns) {
-    if (columns || input.includes("\t")) return sheetLine(input,columns);
+    if (columns || separator(input)) return sheetLine(input,columns);
     let name=digits(input).replace(/ +/g," ");
     let target=null, qty="", issue=false;
+    // A price cannot stand in for a missing count. Keep the raw input visible.
+    const price=/\d/.test(name) && name.match(money);
+    if (price) {
+      issue=true;
+      name=name.slice(0,price.index).replace(/(?:^|\s)\d+(?:[.,]\d+)?\s*$/,"").trim();
+    }
+    name=limits(name);
     const m=name.match(measure);
     if (m) {
       target=measurement(m[0]);
       if (!target || /[\d.,+\-]$/.test(name.slice(0,m.index))) issue=true;
+      if (/^\s*[-–—](?:\s|$)/.test(name.slice(m.index+m[0].length))) {
+        issue=true;
+        target=null;
+        name=name.slice(0,m.index+m[0].length)+name.slice(m.index+m[0].length).replace(/^\s*[-–—]/,"");
+      }
       name=name.replace(measure," ").trim();
     }
     // Unsupported units need a manual fish count. Keep the original line on screen.
     const units=/(?:\s|^)(?:[x×*]\s*)?[\d., ]+\s*(?:box(?:es)?|pairs?|箱|对)$/iu;
+    if (/\d/.test(name) && packs.test(name)) issue=true;
     if (units.test(name)) { issue=true; name=name.replace(units,"").trim(); }
     const end=name.match(/(?:^|\s|[,;]\s*)([x×*]?)\s*([0-9][\d., ]*?)\s*(pcs?\.?|pieces|fish|尾|条|只|шт\.?|unidades|pièces|Stück|سمكة)?$/iu);
     if (end && (end[1] || end[3] || m)) {
@@ -113,7 +200,7 @@ window.LAWNCAM_PAGES = (function () {
     if ((m || qty) && /\d/.test(name)) issue=true;
     if (issue) qty="";
     return {name,qty,length:target?.length||"",size:target?.size||"",range:!!target?.range,
-      structured:!!(m||qty||issue),issue};
+      structured:!!(m||qty||issue),issue,price:!!price};
   }
   function searchName(input) {
     const clean=purchaseLine(input).name.replace(/慈鲷(?:鱼)?\s*$/u,"").replace(/\s+cichlids?$/i,"").trim();
@@ -224,5 +311,5 @@ window.LAWNCAM_PAGES = (function () {
       link("/stock-list/#fish",t.all_catalog,"more-link full-list")+'</div><div class="siblings">'+similar+'</div>'+
       '<div class="other-links"><strong>'+esc(t.more_species)+'</strong>'+more+link("/shipping/",t.shipping_link)+'</div></div></section>';
   }
-  return {groups, routes, highlights, anchor, url, href, page, render, detail, matches, searchName, purchaseLine, targetLength, countValue, fits, exactSpecies};
+  return {groups, routes, highlights, anchor, url, href, page, render, detail, matches, searchName, columnPlan, columnMap, purchaseLine, targetLength, countValue, fits, exactSpecies};
 })();

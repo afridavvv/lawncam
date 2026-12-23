@@ -229,10 +229,12 @@
     const exact=pages.exactSpecies(parsed.name);
     $("#line-species").textContent=exact?.trade || parsed.name;
     $("#line-summary").textContent=[numericText(parsed.length),parsed.qty && t("col_qty")+" · "+parsed.qty].filter(Boolean).join("  /  ");
-    $("#line-open").onclick=()=>reviewLine(query,exact);
+    $("#line-open").onclick=()=>parsed.columns ? openBatch(query) : reviewLine(query,exact);
   }
   // A pasted batch lives in this tab only. Only the head line can be committed.
   let batch=tabState("batch");
+  // Raw lines stay out of shared cart storage, analytics and outgoing messages.
+  let sources=new WeakMap();
   function queueStatus(){
     return t("queue_status").replace("{a}",batch.added).replace("{s}",batch.skipped).replace("{n}",batch.lines.length);
   }
@@ -249,6 +251,8 @@
     showBatch();
   }
   function forgetBatch(){
+    sources=new WeakMap();
+    $("#review-body").replaceChildren();
     saveBatch(null);
     inspectColumns();
     for (const sel of document.querySelectorAll("#columns select")) sel.replaceChildren();
@@ -283,44 +287,54 @@
   function rawLines(){
     return $("#batch-text").value.split(/\r\n?|\n/).filter(line=>line.trim());
   }
+  let plan=null;
   function mapping(){
-    if ($("#columns").hidden) return null;
+    if (!plan || plan.bad) return null;
     const map={name:+$("#map-name").value,length:+$("#map-length").value,qty:+$("#map-qty").value};
-    return map.name>=0 && map.qty>=0 && new Set(Object.values(map)).size===3 ? map : null;
+    if (map.name<0 || map.qty<0 || new Set(Object.values(map)).size!==3) return null;
+    return pages.columnMap(plan,map,$("#skip-heading").checked);
   }
   function columnPreview(){
     const map=mapping(),lines=rawLines().slice($("#skip-heading").checked?1:0);
-    const counts=map && lines.map(line=>Number(pages.purchaseLine(line,map).qty));
-    const ok=counts?.length && counts.every(Boolean);
-    $("#map-total").textContent=(!map ? t("map_hint") : !ok ? t("line_units") :
-      t("col_qty")+" · "+numericText(counts.slice(0,4).join(" + ")+(counts.length>4?" …":"")+" = "+totalCount(counts.map(qty=>({qty})))));
+    const items=map && lines.map(line=>pages.purchaseLine(line,map));
+    const ok=items?.length && items.every(row=>!row.issue);
+    const output=$("#map-total");
+    output.classList.toggle("attention",!!map && !ok);
+    output.textContent=!map ? t("map_hint") : !ok ? t(map.invalidCount?"not_count":"line_units") :
+      t("col_qty")+" · "+numericText(items.slice(0,4).map(x=>x.qty).join(" + ")+(items.length>4?" …":"")+" = "+totalCount(items.map(x=>({qty:Number(x.qty)}))));
+    if (items?.length) {
+      const x=items[0];
+      output.append(el("bdi",{dir:"auto"},[x.name,x.length,x.qty && t("col_qty")+" · "+x.qty].filter(Boolean).join(" / ")));
+    }
     $("#batch-error").hidden=true;
   }
+  function batchWarning(message){
+    const error=$("#batch-error");
+    error.textContent=message;
+    error.hidden=false;
+  }
   function inspectColumns(){
-    const lines=rawLines();
-    const needs=lines.some(line=>line.includes("\t") && (line.length>120 || pages.purchaseLine(line).columns));
-    $("#columns").hidden=!needs;
+    const lines=rawLines(),tooLong=lines.some(line=>line.length>120);
+    plan=tooLong ? null : pages.columnPlan(lines);
+    $("#columns").hidden=!plan || !!plan.bad;
     $("#batch-error").hidden=true;
     $("#skip-heading").checked=false;
-    if (!needs) return;
-    if (lines.some(line=>line.length>120)) {
-      $("#columns").hidden=true;
-      $("#batch-error").textContent=t("batch_error");
-      $("#batch-error").hidden=false;
-      return;
-    }
-    const count=lines.reduce((max,line)=>Math.max(max,line.split("\t").length),0);
-    const samples=lines.slice(0,2).map(line=>line.split("\t"));
+    if (tooLong) return batchWarning(t("batch_error"));
+    if (plan?.bad) return batchWarning(t("uneven").replace("{n}",plan.bad));
+    if (!plan) return;
+    $("#skip-heading").checked=plan.heading;
+    const samples=plan.rows.slice(0,2);
     for(const key of ["name","length","qty"]){
       const sel=$("#map-"+key);
       sel.replaceChildren(el("option",{value:-1},key==="length"?"—":t("choose_column")));
-      for(let i=0;i<Math.min(count,120);i++){
+      for(let i=0;i<plan.width;i++){
         const text=samples.map(row=>row[i]).filter(Boolean).join(" / ");
         sel.append(el("option",{value:i,dir:"auto"},(i+1)+" · "+text));
       }
     }
     $("#map-name").value="0";
-    if (samples.some(row=>row[1] && pages.targetLength(row[1]) && /[^\d.,\s]/u.test(row[1])))
+    if (plan.lengthIndex>=0) $("#map-length").value=String(plan.lengthIndex);
+    else if (samples.some(row=>row[1] && pages.targetLength(row[1]) && /[^\d.,\s]/u.test(row[1])))
       $("#map-length").value="1";
     columnPreview();
   }
@@ -339,6 +353,11 @@
   function reviewBatch(){
     const map=mapping(), lines=rawLines().slice($("#skip-heading").checked?1:0);
     const error=$("#batch-error");
+    if (plan?.bad) {
+      batchWarning(t("uneven").replace("{n}",plan.bad));
+      $("#batch-text").focus();
+      return;
+    }
     if (!lines.length || lines.some(line=>line.length>120) || (!$("#columns").hidden && !map)) {
       error.textContent=t(!$("#columns").hidden && !map?"map_hint":"batch_error");
       error.hidden=false;
@@ -356,11 +375,12 @@
     function advance(added) {
       if (added) {latest=added;batch.added++;}
       else {batch.skipped++;track("batch_skip");}
+      delete batch.edit;
       batch.lines.shift();
       if (batch.lines.length) {saveBatch(batch);next();}
       else {
+        track(batch.added ? "batch_complete" : "batch_skipped_all");
         saveBatch(null);
-        track("batch_complete");
         $("#line-review").close();
         if (latest) focusRow(latest);
         else if (cart.length) $("#queue-card").parentElement.scrollIntoView({block:"center"});
@@ -379,7 +399,7 @@
   $("#batch-text").oninput=inspectColumns;
   $("#columns").onchange=columnPreview;
   $("#batch-start").onclick=reviewBatch;
-  $("#batch").addEventListener("close",()=>{for(const sel of document.querySelectorAll("#columns select")) sel.replaceChildren();});
+  $("#batch").addEventListener("close",()=>{plan=null;$("#map-total").replaceChildren();for(const sel of document.querySelectorAll("#columns select")) sel.replaceChildren();});
   function consistent(row){
     return pages.fits(pages.targetLength(row.target||""),row.size);
   }
@@ -396,6 +416,7 @@
     if (!sheet.open || !view) return;
     sheet.style.setProperty("--available",view.height+"px");
     sheet.style.setProperty("--offset",view.offsetTop+"px");
+    sheet.classList.toggle("compact",view.height<540 || sheet.scrollHeight>view.height);
     const field=document.activeElement;
     if (sheet.contains(field) && field.matches("input,select")) field.scrollIntoView({block:"nearest",behavior:"instant"});
   }
@@ -412,9 +433,13 @@
     if (!item && !fish) fish=pages.exactSpecies(part.name);
     const name=$("#line-name"),qty=$("#line-qty"),grade=$("#line-grade"),target=$("#line-length");
     const sheet=$("#line-review"),error=$("#line-error"),merge=$("#line-merge");
-    $("#line-title").textContent=t("line_review")+(advance?" · "+index+" / "+total:"");
+    $("#line-title").textContent=t("line_review");
+    if (advance) $("#line-title").append(el("bdi",{dir:"ltr"}," · "+index+" / "+total));
     $("#line-confirm").textContent=t(item?"line_save":"line_confirm");
     $("#line-query").textContent=query.replace(/\t/g,"  |  ");
+    const compact=$("#line-context");
+    compact.textContent=[advance && index+"/"+total, t("source_line"),part.name||fish?.trade,part.length,part.qty && "× "+part.qty].filter(Boolean).join(" · ");
+    compact.title=query;
     const ranged=!!(part.range || (part.length && !part.size));
     $("#line-note").textContent=t(ranged?"line_range":"line_hint");
     $("#line-note").classList.toggle("routine",!ranged);
@@ -438,6 +463,21 @@
     grade.value=part.size;
     target.value=(part.length||"").replace(/ cm$/,"");
     qty.value=part.qty;
+    const restored=advance && batch.edit;
+    $("#line-draft").hidden=!restored;
+    if (restored) {
+      if (!name.readOnly) name.value=restored.name;
+      candidates();
+      choice.value=restored.choice;
+      target.value=restored.length;
+      grade.value=restored.grade;
+      qty.value=restored.qty;
+    }
+    $("#line-revert").onclick=restored ? ()=>{
+      delete batch.edit;
+      tabState("batch",batch);
+      reviewLine(query,fish,{advance,index,total,parsed});
+    } : null;
     checkSizes(pages.targetLength(target.value),grade);
     $("#line-confirm").hidden=false;
     error.hidden=merge.hidden=true;
@@ -449,10 +489,16 @@
       error.hidden=false;
       if (sheet.open) error.scrollIntoView({block:"nearest"});
     }
-    if (part.issue) warn(t(!pages.targetLength(target.value)?"length_error":"line_units"));
+    if (part.issue) warn(t(part.price || (advance && batch.map?.invalidCount)?"not_count":!pages.targetLength(target.value)?"length_error":"line_units"));
     if (part.issue || choice.required || part.range) track("line_clarify");
     const reset=()=>{merge.hidden=true;merge.onclick=null;error.hidden=true;$("#line-confirm").hidden=false;};
-    $("#line-form").oninput=reset;
+    function edited(){
+      reset();
+      if (!advance || !batch || !sheet.open || batch.lines[0]!==query) return;
+      batch.edit={name:name.value,choice:choice.value,length:target.value,grade:grade.value,qty:qty.value};
+      tabState("batch",batch);
+    }
+    $("#line-form").oninput=$("#line-form").onchange=edited;
     target.oninput=()=>checkSizes(pages.targetLength(target.value),grade);
     target.onchange=()=>{
       const measured=pages.targetLength(target.value);
@@ -462,6 +508,10 @@
       if (prior) Object.assign(prior,row);
       else cart.push(row);
       if (fromEditor) {unstage();renderSpeciesSelect();}
+      if (!item) {
+        const original=merged && sources.get(prior);
+        sources.set(prior||row,original ? original+"\n"+query : query);
+      }
       saveCart();syncGrade(row.id);renderCart();renderFish();
       if (merged) track("line_merge");
       else if (item || prior) track("line_edit");
@@ -484,6 +534,8 @@
       if (!sizes.includes(grade.value)) return;
       const known=fish || (!item && (pages.exactSpecies(raw) || SPECIES.find(s=>s.id===choice.value)));
       if (!fish && known && !choice.value && !window.confirm(t("same_name").replace("{fish}",known.trade))) return;
+      if (known && measured.min>parseFloat(known.size) &&
+          !window.confirm(known.trade+" · "+t("adult_size")+" "+known.size+"\n"+t("target")+" · "+measured.length+"\n"+t("verify_length"))) return;
       const row={id:known?.id||"other",custom:known?"":raw,size:grade.value,qty:quantity(qty),target:measured.length};
       const existing=cart.find(c=>c!==item && slot(c,row));
       if (existing) {
@@ -518,6 +570,8 @@
     };
     sheet.onclose=()=>{
       if (sheet.open) return;
+      $("#line-form").oninput=$("#line-form").onchange=$("#line-revert").onclick=null;
+      compact.textContent=compact.title="";
       $("#line-form").reset();
       $("#line-form").onsubmit=step.onclick=target.onchange=merge.onclick=name.oninput=target.oninput=null;
       choice.replaceChildren();choice.required=false;
@@ -527,7 +581,7 @@
     if (!sheet.open) sheet.showModal();
     sheet.scrollTop=0;
     fitLine();
-    focusLine(item ? target : choice.required ? choice : !name.readOnly ? name : !grade.value ? grade : qty);
+    focusLine(restored ? $("#line-draft") : item ? target : choice.required ? choice : !name.readOnly ? name : !grade.value ? grade : qty);
     track("line_review");
   }
   function rememberFilter(){
@@ -544,7 +598,7 @@
     };
     $("#fish-search").addEventListener("paste",event=>{
       const raw=event.clipboardData?.getData("text/plain");
-      if (raw && (/[\r\n\t]/.test(raw.trim()) || raw.length>100)) {
+      if (raw && (/[\r\n\t]/.test(raw.trim()) || raw.length>100 || pages.purchaseLine(raw).columns)) {
         event.preventDefault();openBatch(raw);
       }
     });
@@ -906,7 +960,7 @@
       summary[name]=(summary[name]||0)+1;
       tabState("metrics",summary);
     }
-    if (!CFG.preview && /^(stock|quote)_(start|review|submit|retry|success|failed|shared|recovered)$|^(freight_review|catalog_custom|whatsapp_click|buyer_compare|draft_resumed|line_review|line_confirmed|stock_to_quote|quote_add|quote_revised|batch_start|batch_complete|batch_skip|batch_partial|batch_discard|batch_pause|line_edit|line_merge|line_clarify)$/.test(name)) {
+    if (!CFG.preview && /^(stock|quote)_(start|review|submit|retry|success|failed|shared|recovered)$|^(freight_review|catalog_custom|whatsapp_click|buyer_compare|draft_resumed|line_review|line_confirmed|stock_to_quote|quote_add|quote_revised|batch_start|batch_complete|batch_skipped_all|batch_skip|batch_partial|batch_discard|batch_pause|line_edit|line_merge|line_clarify)$/.test(name)) {
       const counts=tabState("funnel")||{};
       counts[name]=(Number(counts[name])||0)+1;
       tabState("funnel",counts);
@@ -1589,6 +1643,18 @@
       const row=el("div",{"class":"review-row"});
       row.append(el("b",{dir:"auto"},speciesLabel(c)),el("span",{},quantityLabel(c)));
       box.appendChild(row);
+      if (!snapshot) {
+        const line=sources.get(c);
+        const actions=el("div",{class:"review-check"});
+        if (line) actions.append(el("bdi",{dir:"auto"},t("source_line")+" · "+line.replace(/\t/g," | ")));
+        const edit=el("button",{type:"button",class:"text-link","aria-label":t("edit")+" · "+speciesLabel(c)},t("edit"));
+        edit.onclick=()=>{
+          dialog.close();
+          if (!quotes.sync() && cart.includes(c)) reviewLine(line||speciesLabel(c),SPECIES.find(x=>x.id===c.id),{item:c});
+        };
+        actions.append(edit);
+        box.append(actions);
+      }
     });
     box.appendChild(el("p",{"class":"totals"},summaryFor(rows)));
     Object.keys(fields).forEach(function(k){

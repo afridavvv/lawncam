@@ -58,13 +58,22 @@ function seoHead(code, t, route) {
   if (t.label) crumbs.push({name:t.label, item:urlFor(code)});
   const subject = SPECIES.find(fish=>fish.photo===t.image);
   const cover=route==="/" ? "home" : route==="/stock-list/" ? "stock" : "";
+  const leadingPhoto=ctx.window.LAWNCAM_VARIANTS?.[t.image];
+  const sizes=route==="/" ? "(max-width:760px) 100vw, 77vw" : "(max-width:760px) 100vw, 50vw";
   const socialImage=cover ? SITE+"/assets/photos/share/"+cover+"-"+code+".jpg" : absolute(photo(t.image,1600));
   const alt=cover==="home" ? t.hero_title+" · Demasoni" : cover==="stock" ? t.stock_title+" · Deep Water Hap" : subject ? (pages.page(pages.detail(subject.id),I18N[code]).label+" ("+subject.name+")") : t.shipping_title;
+  const webPage = {"@context":"https://schema.org","@type":"WebPage",url:urlFor(code),
+    name:t.title,description:t.meta_desc,inLanguage:code,
+    isPartOf:{"@type":"WebSite","@id":SITE+"/#website",url:SITE+"/",name:"LAWNCAM"}};
   const breadcrumb = {"@context":"https://schema.org","@type":"BreadcrumbList",
     itemListElement:crumbs.map((crumb,i)=>({"@type":"ListItem", position:i+1, ...crumb}))};
   return [
     `  <link rel="canonical" href="${urlFor(code)}">`,
     ...alts,
+    ...(cover && leadingPhoto ? [
+      '  <link rel="preload" as="image" type="image/webp" fetchpriority="high" imagesizes="'+sizes+'" imagesrcset="'+
+        leadingPhoto.map(([width,src])=>src+" "+width+"w").join(", ")+'">'
+    ] : []),
     `  <meta property="og:type" content="website">`,
     `  <meta property="og:site_name" content="LAWNCAM">`,
     `  <meta property="og:title" content="${esc(t.title)}">`,
@@ -78,6 +87,7 @@ function seoHead(code, t, route) {
     `  <meta name="twitter:image:alt" content="${esc(alt)}">`,
     `  <meta property="og:locale" content="${LOCALE[code] || code}">`,
     `  <script type="application/ld+json">${JSON.stringify(org)}</script>`,
+    `  <script type="application/ld+json">${JSON.stringify(webPage)}</script>`,
     ...(route==="/" ? [] : [`  <script type="application/ld+json">${JSON.stringify(breadcrumb)}</script>`]),
   ].join("\n");
 }

@@ -93,12 +93,21 @@ After publication, compare the first 28 days with the previous 28 days. Group Se
 
 ### Spreadsheet and purchase review
 
-- Paste tab-separated rows in the batch editor. The first three columns may be species, length with units and fish count. With extra columns or unclear units, select distinct columns for each field. Length is optional. A plain length in a mapped length column uses cm. Skip the header explicitly if present.
+- Paste tab-separated rows or comma- or semicolon-delimited records in the batch editor. The first three columns may be species, length with units and fish count. With extra columns or unclear units, select distinct columns for each field. Length is optional. Check the detected header before proceeding. Bare lengths inherit mm or inches from the header and otherwise use cm. Explicit cell units override the header. Keep empty placeholders so field positions are preserved. Correct rows of different widths before starting. Each row must fit on one line.
 - Check two rows with quantities 20 and 30 followed by extra cells 100 and 150. The preview should total 50 after choosing column 3. Inside one quantity cell, 1 200 remains 1200. For a space-grouped count in free text, use a marker such as x 1 200 or 1 200 pcs.
 - Require an explicit choice for Blue, Fry and Peacock. A buyer can keep the original trade wording for sales to clarify. Use the catalogue entry only after an exact match or a deliberate selection.
 - Preserve <, ≤, > and ≥. Check <5 cm and 5 cm as separate lines. A 10–15 cm range excludes small and medium. Ranges may intersect multiple grades, so confirm the requested grade or split the line. A historical conflict must be corrected before review. Check both the freight preview and the simulated form payload.
 - Pause after the first line of a 20/30/40 batch, reload, check the prompt before freight and quote review, then resume. Expect 90 in all, or 20 if the buyer explicitly uses just the confirmed rows. Check a new buyer and clear-local independently.
-- Session counters include batch_start, batch_pause, batch_discard, batch_skip, batch_partial, batch_complete, line_clarify, line_edit and line_merge. A completed batch may contain skips. Review the counts with successful enquiries and sales feedback. Events contain no pasted cells, contact details or free text. Check the existing analytics configuration before drawing conclusions about aggregate traffic.
+- Session counters include batch_start, batch_pause, batch_discard, batch_skip, batch_partial, batch_complete, line_clarify, line_edit and line_merge. A completed batch must include at least one confirmed row. Skipping all rows increments batch_skipped_all instead. Compare quote_review, quote_submit, quote_success and sales receipts separately. A form provider response alone does not prove inbox delivery. Review the counts with successful enquiries and sales feedback. Events contain no pasted cells, contact details or free text. Check the existing analytics configuration before drawing conclusions about aggregate traffic.
+
+- Test both 'Demasoni, 5cm,20,100' and 'Venustus, 10cm,30,150'. With column 3 selected, expect 50 in both the freight and email reviews. Check a skipped header containing Boxes, Price or USD. Ask the buyer for the individual count instead of using these values. A spoken limit such as under 5cm must exclude the medium grade.
+- After confirming 20, change the pending 30 to 35, reload, resume and confirm the remaining two rows. Expect 95. Resetting the pending edit should bring back 30. Current edits stay in this tab until confirmation, skip or discard. The optional comparison in the final review uses the original lines in memory on that page only. The app excludes those source lines from email, WhatsApp, shared storage and analytics.
+
+### Domain and search checks
+
+Run the manual Check domain workflow after changing Pages settings. Expect eight successful paths, including HTTPS on both hostnames, ending on https://www.lawncammw.com/ with the requested path. Keep HTTPS enforced. A missing hostname on the certificate must be fixed at the hosting provider before a redirect can work.
+
+Verify the sitemap, self-canonical URLs and eight language alternates with the offline checker. Check the canonical for a species and the stock page in Search Console when data is available. Compare impressions, clicks and enquiries per language over equivalent periods. For cold-load checks verify that each homepage and stock list fetches only the selected WebP lead image from its responsive preload.
 
 ### Share cards
 
